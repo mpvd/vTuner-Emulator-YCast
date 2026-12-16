@@ -1,0 +1,115 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  IMAGE_NAME: ghcr.io/mpvd/vtuner-emulator-ycast
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: shellcheck
+        run: shellcheck -x install.sh docker/*.sh tests/*.sh
+
+      - name: docker-compose.yml is what install.sh generates
+        run: diff <(bash install.sh --print-compose) docker-compose.yml
+
+      - name: Build and test (including live Radio-Browser)
+        run: tests/run_tests.sh --online
+
+      - name: Installer test (macvlan and ipvlan on a dummy interface)
+        run: |
+          sudo ip link add dummy0 type dummy
+          sudo ip addr add 10.99.0.1/24 dev dummy0
+          sudo ip link set dummy0 up
+          tests/install_test.sh
+
+  # The old 1.2 image (the one that worked on a real Denon) is the reference:
+  # both versions must answer receiver requests byte for byte alike.
+  compare-1-2:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/setup-qemu-action@v4
+
+      - name: Build the new image
+        run: docker build -t vey:test .
+
+      - name: Start old (arm/v7 under QEMU) and new image with the same favourites
+        run: |
+          mkdir -p old new
+          cp tests/fixtures/stations.yml old/stations.yml
+          cp tests/fixtures/stations.yml new/stations.yml
+          docker run -d --name old --platform linux/arm/v7 -p 127.0.0.1:8082:80 \
+            -v "$PWD/old":/srv/ycast/ycast/stations mpvd/vtuner-emulator-ycast:1.2
+          docker run -d --name new -p 127.0.0.1:8083:80 -v "$PWD/new":/data vey:test
+          for port in 8082 8083; do
+            for _ in $(seq 1 90); do
+              curl -fs -o /dev/null "http://127.0.0.1:$port/ycast/" && break
+              sleep 2
+            done
+            curl -fs -o /dev/null "http://127.0.0.1:$port/ycast/"
+          done
+
+      - name: Compare answers
+        run: python3 tests/compare_with_12.py --old http://127.0.0.1:8082 --new http://127.0.0.1:8083
+
+      - name: Logs
+        if: failure()
+        run: |
+          docker logs old || true
+          docker logs new || true
+
+  image:
+    needs: [test, compare-1-2]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    env:
+      PUBLISH: ${{ github.event_name == 'push' && github.ref == 'refs/heads/master' }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/setup-qemu-action@v4
+      - uses: docker/setup-buildx-action@v4
+
+      - name: Smoke-test the images for the other architectures
+        run: |
+          for platform in linux/arm/v7 linux/arm64; do
+            docker buildx build --platform "$platform" --load -t vey:arch .
+            docker run --rm --platform "$platform" --entrypoint sh vey:arch -c \
+              'python3 -c "import flask, PIL, yaml, requests, ycast.server, vey.admin" && dnsmasq --version | head -n 1 && uname -m'
+          done
+
+      - name: Log in to GHCR
+        if: env.PUBLISH == 'true'
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Version
+        id: version
+        run: echo "version=$(cat VERSION)" >> "$GITHUB_OUTPUT"
+
+      - name: Build all architectures (and publish from master)
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64,linux/arm/v7,linux/arm/v6
+          push: ${{ env.PUBLISH == 'true' }}
+          tags: |
+            ${{ env.IMAGE_NAME }}:latest
+            ${{ env.IMAGE_NAME }}:${{ steps.version.outputs.version }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
