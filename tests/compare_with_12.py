@@ -6,6 +6,8 @@ Usage: compare_with_12.py --old http://127.0.0.1:8082 --new http://127.0.0.1:808
 """
 import argparse
 import difflib
+import http.client
+import time
 import sys
 import urllib.error
 import urllib.parse
@@ -33,12 +35,19 @@ DEVICE = "mac=0011223344AA&dlang=eng&fver=1.2"
 
 
 def fetch(base, host, path):
+    """GET with retries: the old image runs under QEMU emulation and can be slow or hiccup."""
     req = urllib.request.Request(base.rstrip("/") + path, headers={"Host": host})
-    try:
-        with OPENER.open(req, timeout=30) as resp:
-            return resp.status, resp.headers.get("Content-Type"), resp.read()
-    except urllib.error.HTTPError as err:
-        return err.code, err.headers.get("Content-Type"), err.read()
+    last = None
+    for attempt in range(4):
+        try:
+            with OPENER.open(req, timeout=90) as resp:
+                return resp.status, resp.headers.get("Content-Type"), resp.read()
+        except urllib.error.HTTPError as err:
+            return err.code, err.headers.get("Content-Type"), err.read()
+        except (urllib.error.URLError, OSError, http.client.HTTPException) as err:
+            last = err
+            time.sleep(2 * (attempt + 1))
+    raise SystemExit("request failed after 4 attempts: %s %s (%s)" % (base, path, last))
 
 
 def main():
