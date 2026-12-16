@@ -1,0 +1,16 @@
+services:
+  vtuner-ycast:
+    image: ${VEY_IMAGE}
+    container_name: vtuner-ycast
+    restart: unless-stopped
+    env_file: .env
+    volumes:
+      - ./stations:/data
+    networks:
+      lan:
+        ipv4_address: ${VEY_IP}
+
+networks:
+  lan:
+    external: true
+    name: ${VEY_NETWORK}
