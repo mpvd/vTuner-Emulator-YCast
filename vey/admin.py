@@ -1,0 +1,182 @@
+"""Web editor for the favourites: page + JSON API under /admin."""
+import hmac
+import http.client
+import logging
+import os
+import urllib.error
+import urllib.parse
+import urllib.request
+from concurrent.futures import ThreadPoolExecutor
+
+import requests
+from flask import Blueprint, Response, abort, jsonify, request, send_from_directory
+
+from vey import __version__, store
+
+bp = Blueprint("vey_admin", __name__, url_prefix="/admin", static_folder="static", static_url_path="/static")
+
+CHECK_TIMEOUT = 8
+CHECK_READ_BYTES = 4096
+PLAYLIST_TYPES = ("audio/x-mpegurl", "audio/mpegurl", "application/vnd.apple.mpegurl",
+                  "application/x-mpegurl", "audio/x-scpls", "application/pls+xml")
+RADIO_BROWSER = "http://all.api.radio-browser.info/json/stations/search"
+USER_AGENT = "vTuner-Emulator-YCast/" + __version__
+
+
+def _password():
+    return os.environ.get("ADMIN_PASSWORD", "")
+
+
+@bp.before_request
+def guard():
+    password = _password()
+    if password:
+        auth = request.authorization
+        ok = auth is not None and hmac.compare_digest((auth.password or "").encode(), password.encode()) \
+            and hmac.compare_digest((auth.username or "").encode(), b"admin")
+        if not ok:
+            return Response("Login required (user: admin)", 401,
+                            {"WWW-Authenticate": 'Basic realm="vTuner-Emulator-YCast"'})
+    # CSRF protection: every API call (except the plain download) must carry a custom header,
+    # which a foreign web page cannot send without our consent.
+    if request.path.startswith("/admin/api/") and request.path != "/admin/api/export" \
+            and request.headers.get("X-Requested-With") != "vey":
+        abort(403)
+
+
+@bp.route("/")
+def index():
+    return send_from_directory(bp.static_folder, "admin.html")
+
+
+def _error(errors, status=400):
+    return jsonify({"errors": errors}), status
+
+
+@bp.route("/api/stations", methods=["GET"])
+def get_stations():
+    try:
+        return jsonify({"categories": store.load(), "version": __version__, "open": not _password()})
+    except store.StoreError as err:
+        return _error(err.errors, 500)
+
+
+@bp.route("/api/stations", methods=["PUT"])
+def put_stations():
+    body = request.get_json(silent=True)
+    if not isinstance(body, dict) or "categories" not in body:
+        return _error(["Expected JSON like {\"categories\": [...]}"])
+    try:
+        return jsonify({"categories": store.save(body["categories"])})
+    except store.StoreError as err:
+        return _error(err.errors)
+
+
+@bp.route("/api/export", methods=["GET"])
+def export():
+    try:
+        text = store.dump(store.load())
+    except store.StoreError as err:
+        return _error(err.errors, 500)
+    return Response(text, mimetype="text/yaml",
+                    headers={"Content-Disposition": 'attachment; filename="stations.yml"'})
+
+
+@bp.route("/api/import", methods=["POST"])
+def import_stations():
+    try:
+        categories = store.parse(request.get_data(as_text=True))
+        return jsonify({"categories": store.save(categories)})
+    except store.StoreError as err:
+        return _error(err.errors)
+
+
+@bp.route("/api/search", methods=["GET"])
+def search():
+    term = request.args.get("q", "").strip()
+    if len(term) < 2:
+        return _error(["Enter at least 2 characters"])
+    params = {"name": term, "limit": 30, "order": "votes", "reverse": "true", "hidebroken": "true"}
+    try:
+        response = requests.get(RADIO_BROWSER, params=params, headers={"User-Agent": USER_AGENT}, timeout=10)
+        response.raise_for_status()
+        data = response.json()
+    except (requests.RequestException, ValueError) as err:
+        logging.warning("Radio-Browser search failed: %s", err)
+        return _error(["Radio-Browser is not reachable right now"], 502)
+    results = []
+    for item in data[:30]:
+        url = item.get("url_resolved") or item.get("url")
+        if url:
+            results.append({"name": item.get("name", "").strip(), "url": url,
+                            "country": item.get("countrycode", ""), "codec": item.get("codec", ""),
+                            "bitrate": item.get("bitrate", 0)})
+    return jsonify({"results": results})
+
+
+class _LimitedRedirects(urllib.request.HTTPRedirectHandler):
+    max_redirections = 3
+
+
+def _probe(url):
+    """Fetch the start of a stream. Returns (ok, kind, detail) with kind in audio|playlist|other."""
+    opener = urllib.request.build_opener(_LimitedRedirects)
+    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Icy-MetaData": "0"})
+    try:
+        with opener.open(req, timeout=CHECK_TIMEOUT) as response:
+            ctype = (response.headers.get("Content-Type") or "").split(";")[0].strip().lower()
+            icy = any(key.lower().startswith("icy-") for key in response.headers.keys())
+            response.read(CHECK_READ_BYTES)
+    except urllib.error.HTTPError as err:
+        return False, "other", "HTTP %d" % err.code
+    except http.client.BadStatusLine as err:
+        if "ICY 200" in str(err):  # old Shoutcast servers answer "ICY 200 OK"
+            return True, "audio", "Shoutcast stream"
+        return False, "other", "invalid answer"
+    except (urllib.error.URLError, OSError, http.client.HTTPException, ValueError) as err:
+        reason = getattr(err, "reason", err)
+        return False, "other", str(reason)[:120] or "connection failed"
+    if ctype in PLAYLIST_TYPES:
+        return True, "playlist", ctype
+    if ctype.startswith("audio/") or ctype in ("application/ogg", "application/octet-stream") or icy:
+        return True, "audio", ctype or "stream"
+    return False, "other", "not audio (%s)" % (ctype or "no content type")
+
+
+def check_url(url):
+    """Check a URL the way the receiver gets it (https rewritten to http by YCast)."""
+    parsed = urllib.parse.urlparse(url)
+    if parsed.scheme not in ("http", "https") or not parsed.netloc:
+        return {"status": "error", "detail": "URL must start with http:// or https://"}
+    receiver_url = "http://" + url[len("https://"):] if parsed.scheme == "https" else url
+    ok, kind, detail = _probe(receiver_url)
+    if ok:
+        if kind == "playlist":
+            return {"status": "warn", "detail": "playlist/HLS (%s) - many receivers cannot play this" % detail}
+        return {"status": "ok", "detail": detail}
+    if parsed.scheme == "https":
+        ok2, kind2, detail2 = _probe(url)
+        if ok2:
+            return {"status": "warn", "detail": "works only via https - the receiver gets http:// and will not play it"}
+    return {"status": "error", "detail": detail}
+
+
+@bp.route("/api/check", methods=["GET"])
+def check():
+    return jsonify(check_url(request.args.get("url", "").strip()))
+
+
+@bp.route("/api/check_many", methods=["POST"])
+def check_many():
+    body = request.get_json(silent=True)
+    urls = body.get("urls") if isinstance(body, dict) else None
+    if not isinstance(urls, list) or len(urls) > store.MAX_STATIONS or not all(isinstance(u, str) for u in urls):
+        return _error(["Expected {\"urls\": [...]}"])
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        results = list(pool.map(lambda u: check_url(u.strip()), urls))
+    return jsonify({"results": results})
+
+
+@bp.errorhandler(413)
+def too_large(_err):
+    return _error(["Request too large"], 413)

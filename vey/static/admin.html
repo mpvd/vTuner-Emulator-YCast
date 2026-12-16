@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>vTuner Favourites</title>
+  <link rel="stylesheet" href="/admin/static/admin.css">
+</head>
+<body>
+  <header>
+    <h1>Favourites</h1>
+    <div class="actions">
+      <span id="dirty" class="dirty" hidden>Unsaved changes</span>
+      <button id="btn-save" class="primary" disabled>Save</button>
+    </div>
+  </header>
+
+  <div id="banner-open" class="banner" hidden>
+    This editor is open to everyone in your network. Set <code>ADMIN_PASSWORD</code> to protect it.
+  </div>
+  <div id="errors" class="banner error" hidden></div>
+  <div id="notice" class="banner ok" hidden></div>
+
+  <main>
+    <p class="hint">Drag the <span class="grip">⠿</span> handles to change the order – it is the order on your receiver.
+      Changes only count after <b>Save</b>.</p>
+    <div class="toolbar">
+      <button id="btn-add-cat">+ Category</button>
+      <button id="btn-check-all">Receiver check (all)</button>
+      <button id="btn-search-toggle">Add from Radio-Browser</button>
+      <span class="spacer"></span>
+      <a id="btn-export" href="/admin/api/export" download="stations.yml" class="button">Export</a>
+      <label class="button" for="file-import">Import</label>
+      <input id="file-import" type="file" accept=".yml,.yaml,.txt" hidden>
+    </div>
+
+    <section id="search-panel" class="card" hidden>
+      <form id="search-form">
+        <input id="search-q" type="search" placeholder="Search stations, e.g. “jazz” or “bayern”" minlength="2" required>
+        <button class="primary">Search</button>
+      </form>
+      <div class="row">
+        <label for="search-target">Add to category</label>
+        <select id="search-target"></select>
+      </div>
+      <div id="search-status" class="hint"></div>
+      <ul id="search-results" class="results"></ul>
+    </section>
+
+    <div id="categories"></div>
+  </main>
+
+  <footer>vTuner-Emulator-YCast <span id="version"></span> ·
+    <a href="https://github.com/mpvd/vTuner-Emulator-YCast">GitHub</a></footer>
+
+  <script src="/admin/static/Sortable.min.js"></script>
+  <script src="/admin/static/admin.js"></script>
+</body>
+</html>

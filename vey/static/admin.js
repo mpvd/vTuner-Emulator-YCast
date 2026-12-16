@@ -1,0 +1,301 @@
+"use strict";
+(function () {
+  const $ = (id) => document.getElementById(id);
+  const HEADERS = { "X-Requested-With": "vey" };
+  let state = [];          // [{name, stations: [{name, url, check?}]}]
+  let dirty = false;
+  let sortables = [];
+  let audio = null;
+  let playingKey = null;
+
+  // ---------- helpers ----------
+  function el(tag, attrs, children) {
+    const node = document.createElement(tag);
+    Object.entries(attrs || {}).forEach(([k, v]) => {
+      if (k === "class") node.className = v;
+      else if (k === "text") node.textContent = v;
+      else if (k.startsWith("on")) node.addEventListener(k.slice(2), v);
+      else node.setAttribute(k, v);
+    });
+    (children || []).forEach((c) => node.appendChild(c));
+    return node;
+  }
+
+  async function api(path, options) {
+    const opts = Object.assign({ headers: {} }, options || {});
+    opts.headers = Object.assign({}, HEADERS, opts.headers);
+    const response = await fetch("/admin/api/" + path, opts);
+    let data = {};
+    try { data = await response.json(); } catch (e) { /* not json */ }
+    if (!response.ok) {
+      const err = new Error("request failed");
+      err.errors = data.errors || ["Request failed (HTTP " + response.status + ")"];
+      throw err;
+    }
+    return data;
+  }
+
+  function setDirty(value) {
+    dirty = value;
+    $("dirty").hidden = !value;
+    $("btn-save").disabled = !value;
+  }
+
+  function showErrors(errors) {
+    const box = $("errors");
+    box.replaceChildren();
+    if (!errors || !errors.length) { box.hidden = true; return; }
+    box.appendChild(el("b", { text: "Not saved:" }));
+    box.appendChild(el("ul", {}, errors.map((e) => el("li", { text: e }))));
+    box.hidden = false;
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  let noticeTimer = null;
+  function showNotice(text) {
+    const box = $("notice");
+    box.textContent = text;
+    box.hidden = false;
+    clearTimeout(noticeTimer);
+    noticeTimer = setTimeout(() => { box.hidden = true; }, 4000);
+  }
+
+  function stripChecks(categories) {
+    return categories.map((c) => ({ name: c.name, stations: c.stations.map((s) => ({ name: s.name, url: s.url })) }));
+  }
+
+  // ---------- rendering ----------
+  function destroySortables() { sortables.forEach((s) => s.destroy()); sortables = []; }
+
+  function render() {
+    destroySortables();
+    const root = $("categories");
+    root.replaceChildren();
+    state.forEach((cat, ci) => root.appendChild(renderCategory(cat, ci)));
+    if (!state.length) root.appendChild(el("p", { class: "hint", text: "No categories yet – add one to get started." }));
+
+    sortables.push(new Sortable(root, {
+      animation: 150, handle: ".cat-grip", draggable: ".category", ghostClass: "sortable-ghost",
+      onEnd: (evt) => {
+        if (evt.oldIndex === evt.newIndex) return;
+        state.splice(evt.newIndex, 0, state.splice(evt.oldIndex, 1)[0]);
+        setDirty(true);
+        render();
+      },
+    }));
+    root.querySelectorAll(".stations").forEach((list) => {
+      sortables.push(new Sortable(list, {
+        group: "stations", animation: 150, handle: ".st-grip", draggable: ".station",
+        ghostClass: "sortable-ghost", fallbackOnBody: true,
+        onEnd: (evt) => {
+          const from = Number(evt.from.dataset.ci);
+          const to = Number(evt.to.dataset.ci);
+          if (from === to && evt.oldIndex === evt.newIndex) return;
+          const moved = state[from].stations.splice(evt.oldIndex, 1)[0];
+          state[to].stations.splice(evt.newIndex, 0, moved);
+          setDirty(true);
+          render();
+        },
+      }));
+    });
+    refreshTargets();
+  }
+
+  function renderCategory(cat, ci) {
+    const nameInput = el("input", { type: "text", value: cat.name, "aria-label": "Category name", maxlength: "100" });
+    nameInput.addEventListener("input", () => { cat.name = nameInput.value; setDirty(true); refreshTargets(); });
+    const list = el("ul", { class: "stations" });
+    list.dataset.ci = ci;
+    cat.stations.forEach((st, si) => list.appendChild(renderStation(st, ci, si)));
+    return el("section", { class: "card category" }, [
+      el("div", { class: "cat-head" }, [
+        el("span", { class: "grip cat-grip", title: "Drag to reorder", text: "⠿" }),
+        nameInput,
+        el("span", { class: "count", text: cat.stations.length + (cat.stations.length === 1 ? " station" : " stations") }),
+        el("button", { class: "icon danger", title: "Delete category", text: "🗑", onclick: () => {
+          if (cat.stations.length && !confirm("Delete category “" + cat.name + "” with " + cat.stations.length + " stations?")) return;
+          state.splice(ci, 1); setDirty(true); render();
+        } }),
+      ]),
+      list,
+      el("div", { class: "cat-foot" }, [
+        el("button", { text: "+ Station", onclick: () => {
+          cat.stations.push({ name: "", url: "http://" });
+          setDirty(true); render();
+          const inputs = document.querySelectorAll('.stations[data-ci="' + ci + '"] .station');
+          const last = inputs[inputs.length - 1];
+          if (last) last.querySelector("input").focus();
+        } }),
+      ]),
+    ]);
+  }
+
+  function renderStation(st, ci, si) {
+    const key = ci + ":" + si;
+    const nameInput = el("input", { type: "text", value: st.name, placeholder: "Station name", "aria-label": "Station name", maxlength: "100" });
+    const urlInput = el("input", { class: "url", type: "url", value: st.url, placeholder: "http://…", "aria-label": "Stream URL", spellcheck: "false" });
+    const tools = el("div", { class: "tools" });
+    const badge = el("span", { class: "badge" });
+    function paintBadge() {
+      const result = st.check;
+      badge.hidden = !result && !/^https:/i.test(st.url);
+      if (result) {
+        badge.className = "badge " + result.status;
+        badge.textContent = (result.status === "ok" ? "✓ " : result.status === "warn" ? "⚠ " : "✗ ") + result.detail;
+      } else if (/^https:/i.test(st.url)) {
+        badge.className = "badge warn";
+        badge.textContent = "https – receiver gets http://";
+        badge.title = "Receivers cannot do https. Use “Receiver check” to see whether the http:// address works.";
+      }
+    }
+    nameInput.addEventListener("input", () => { st.name = nameInput.value; setDirty(true); });
+    urlInput.addEventListener("input", () => { st.url = urlInput.value; delete st.check; paintBadge(); setDirty(true); });
+
+    const playButton = el("button", { class: "icon", title: "Listen in the browser", text: playingKey === key ? "■" : "▶", onclick: () => togglePlay(key, st, playButton) });
+    const checkButton = el("button", { class: "icon", title: "Receiver check: does the address work the way the receiver gets it?", text: "Receiver check", onclick: async () => {
+      checkButton.disabled = true; checkButton.textContent = "…";
+      try { st.check = await api("check?url=" + encodeURIComponent(st.url)); }
+      catch (e) { st.check = { status: "error", detail: e.errors[0] }; }
+      checkButton.disabled = false; checkButton.textContent = "Receiver check"; paintBadge();
+    } });
+    const deleteButton = el("button", { class: "icon danger", title: "Delete station", text: "🗑", onclick: () => {
+      state[ci].stations.splice(si, 1); setDirty(true); render();
+    } });
+    tools.append(badge, playButton, checkButton, deleteButton);
+    paintBadge();
+    return el("li", { class: "station" }, [el("span", { class: "grip st-grip", title: "Drag to reorder", text: "⠿" }), nameInput, urlInput, tools]);
+  }
+
+  function refreshTargets() {
+    const select = $("search-target");
+    const previous = select.value;
+    select.replaceChildren();
+    state.forEach((cat, ci) => select.appendChild(el("option", { value: String(ci), text: cat.name || "(unnamed)" })));
+    if (previous && Number(previous) < state.length) select.value = previous;
+  }
+
+  // ---------- audio preview ----------
+  function stopAudio() {
+    if (audio) { audio.pause(); audio.removeAttribute("src"); audio.load(); audio = null; }
+    playingKey = null;
+  }
+  function togglePlay(key, st, button) {
+    const wasPlaying = playingKey === key;
+    stopAudio();
+    document.querySelectorAll(".station button[title^='Listen']").forEach((b) => { b.textContent = "▶"; });
+    if (wasPlaying) return;
+    if (!/^https?:\/\//i.test(st.url)) { st.check = { status: "error", detail: "invalid URL" }; render(); return; }
+    audio = new Audio(st.url);
+    playingKey = key;
+    button.textContent = "■";
+    audio.addEventListener("error", () => {
+      st.check = { status: "error", detail: "the browser cannot play this stream" };
+      stopAudio(); render();
+    }, { once: true });
+    audio.play().catch(() => { /* error event handles failures */ });
+  }
+
+  // ---------- search ----------
+  function playResult(url, button) {
+    const same = audio && audio.src === url;
+    stopAudio();
+    document.querySelectorAll("#search-results .play").forEach((b) => { b.textContent = "▶"; });
+    if (same) return;
+    audio = new Audio(url);
+    button.textContent = "■";
+    audio.addEventListener("error", () => { button.textContent = "✗"; stopAudio(); }, { once: true });
+    audio.play().catch(() => {});
+  }
+
+  $("btn-search-toggle").addEventListener("click", () => {
+    $("search-panel").hidden = !$("search-panel").hidden;
+    if (!$("search-panel").hidden) $("search-q").focus();
+  });
+
+  $("search-form").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const status = $("search-status");
+    const list = $("search-results");
+    status.textContent = "Searching…";
+    list.replaceChildren();
+    try {
+      const data = await api("search?q=" + encodeURIComponent($("search-q").value));
+      status.textContent = data.results.length ? data.results.length + " results (best voted first)" : "Nothing found.";
+      data.results.forEach((r) => {
+        const playBtn = el("button", { class: "icon play", title: "Listen", text: "▶" });
+        playBtn.addEventListener("click", () => playResult(r.url, playBtn));
+        const addBtn = el("button", { class: "icon", text: "+ Add", title: "Add to the selected category", onclick: () => {
+          if (!state.length) { alert("Create a category first."); return; }
+          const cat = state[Number($("search-target").value) || 0];
+          cat.stations.push({ name: r.name, url: r.url });
+          setDirty(true); render();
+          showNotice("Added “" + r.name + "” to " + cat.name + " – don't forget to Save.");
+        } });
+        const meta = [r.country, r.codec, r.bitrate ? r.bitrate + " kbit/s" : ""].filter(Boolean).join(" · ");
+        list.appendChild(el("li", {}, [playBtn, el("div", { class: "name" }, [el("div", { text: r.name }), el("div", { class: "meta", text: meta })]), addBtn]));
+      });
+    } catch (e) {
+      status.textContent = e.errors[0];
+    }
+  });
+
+  // ---------- toolbar ----------
+  $("btn-add-cat").addEventListener("click", () => {
+    state.push({ name: "", stations: [] });
+    setDirty(true); render();
+    const inputs = document.querySelectorAll(".cat-head input");
+    if (inputs.length) inputs[inputs.length - 1].focus();
+  });
+
+  $("btn-check-all").addEventListener("click", async (event) => {
+    const button = event.currentTarget;
+    const all = state.flatMap((c) => c.stations);
+    if (!all.length) return;
+    button.disabled = true; button.textContent = "Checking " + all.length + " stations…";
+    try {
+      const data = await api("check_many", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ urls: all.map((s) => s.url) }) });
+      data.results.forEach((r, i) => { all[i].check = r; });
+    } catch (e) { showErrors(e.errors); }
+    button.disabled = false; button.textContent = "Receiver check (all)";
+    render();
+  });
+
+  $("btn-save").addEventListener("click", async () => {
+    $("btn-save").disabled = true;
+    try {
+      const data = await api("stations", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ categories: stripChecks(state) }) });
+      state = data.categories;
+      setDirty(false); showErrors(null); render();
+      showNotice("Saved. The receiver shows the new order right away.");
+    } catch (e) {
+      showErrors(e.errors); $("btn-save").disabled = false;
+    }
+  });
+
+  $("file-import").addEventListener("change", async (event) => {
+    const file = event.target.files[0];
+    event.target.value = "";
+    if (!file) return;
+    if (dirty && !confirm("Importing replaces your favourites (unsaved changes are lost). Continue?")) return;
+    if (!dirty && !confirm("Importing replaces your current favourites (a backup stays as stations.yml.bak). Continue?")) return;
+    try {
+      const data = await api("import", { method: "POST", headers: { "Content-Type": "text/yaml" }, body: await file.text() });
+      state = data.categories; setDirty(false); showErrors(null); render(); showNotice("Imported and saved.");
+    } catch (e) { showErrors(e.errors); }
+  });
+
+  window.addEventListener("beforeunload", (event) => {
+    if (dirty) { event.preventDefault(); event.returnValue = ""; }
+  });
+
+  // ---------- start ----------
+  (async function init() {
+    try {
+      const data = await api("stations");
+      state = data.categories;
+      $("version").textContent = data.version;
+      $("banner-open").hidden = !data.open;
+      render();
+    } catch (e) { showErrors(e.errors); }
+  })();
+})();
