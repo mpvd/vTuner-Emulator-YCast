@@ -61,7 +61,15 @@ jobs:
           done
 
       - name: Compare answers
-        run: python3 tests/compare_with_12.py --old http://127.0.0.1:8082 --new http://127.0.0.1:8083
+        run: |
+          rc=0
+          python3 tests/compare_with_12.py --old http://127.0.0.1:8082 --new http://127.0.0.1:8083 | tee compare.log || rc=$?
+          if [ "$rc" -ne 0 ]; then
+            # also show the result as an annotation (readable without logging in)
+            msg="$(head -c 7000 compare.log | sed ':a;N;$!ba;s/%/%25/g;s/\n/%0A/g')"
+            echo "::error title=Comparison with 1.2 failed::$msg"
+          fi
+          exit "$rc"
 
       - name: Logs
         if: failure()
