@@ -10,6 +10,7 @@
   let history = [];        // snapshots for "Undo" (JSON strings, newest last)
   let savedSnapshot = "[]";
   let passwordSource = "none";   // none | file | env
+  let knownChecks = {};    // url -> {status, detail, at (ms)}: last compatibility check, remembered by the server
   let editing = null;      // input element currently being typed in (one undo step per field)
 
   // ---------- helpers ----------
@@ -46,6 +47,47 @@
     $("btn-discard").hidden = !value;
   }
 
+  function ageText(at) {
+    const s = Math.max(0, (Date.now() - at) / 1000);
+    if (s < 60) return "just now";
+    if (s < 3600) return Math.floor(s / 60) + " min ago";
+    if (s < 86400) return Math.floor(s / 3600) + " h ago";
+    const days = Math.floor(s / 86400);
+    if (days === 1) return "yesterday";
+    if (days < 60) return days + " days ago";
+    return Math.floor(days / 30) + " months ago";
+  }
+
+  function rememberCheck(url, result) {
+    knownChecks[url] = { status: result.status, detail: result.detail, at: Date.now() - (result.age || 0) * 1000 };
+  }
+
+  function loadChecks(serverChecks) {
+    Object.entries(serverChecks || {}).forEach(([url, r]) => rememberCheck(url, r));
+  }
+
+  // show the remembered result at every station whose URL we know a result for
+  function attachChecks() {
+    state.forEach((cat) => cat.stations.forEach((st) => {
+      if (knownChecks[st.url]) st.check = knownChecks[st.url]; else delete st.check;
+    }));
+  }
+
+  async function runCheck(st) {
+    const url = st.url;
+    if (!/^https?:\/\/[^\s/]{3,}/i.test(url) || st.checking) return;
+    st.checking = true;
+    if (st._paint) st._paint();
+    try {
+      rememberCheck(url, await api("check?url=" + encodeURIComponent(url)));
+    } catch (e) {
+      knownChecks[url] = { status: "error", detail: e.errors[0], at: Date.now() };
+    }
+    st.checking = false;
+    if (st.url === url) st.check = knownChecks[url];
+    if (st._paint) st._paint();
+  }
+
   function snapshot() { return JSON.stringify(stripChecks(state)); }
 
   function updateUndo() { $("btn-undo").disabled = history.length === 0; }
@@ -66,6 +108,7 @@
   function undo() {
     if (!history.length) return;
     state = JSON.parse(history.pop());
+    attachChecks();
     setDirty(snapshot() !== savedSnapshot);
     updateUndo();
     render();
@@ -181,34 +224,43 @@
     const badge = el("span", { class: "badge" });
     function paintBadge() {
       const result = st.check;
-      badge.hidden = !result && !/^https:/i.test(st.url);
-      if (result) {
-        badge.className = "badge " + result.status;
-        badge.textContent = (result.status === "ok" ? "✓ " : result.status === "warn" ? "⚠ " : "✗ ") + result.detail;
+      checkButton.disabled = !!st.checking;
+      checkButton.textContent = st.checking ? "Checking…" : "Compatibility check";
+      badge.title = "";
+      if (st.checking) {
+        badge.hidden = false;
+        badge.className = "badge neutral";
+        badge.textContent = "checking…";
+      } else if (result) {
+        badge.hidden = false;
+        const stale = result.at && Date.now() - result.at > 30 * 86400 * 1000;
+        badge.className = "badge " + result.status + (stale ? " stale" : "");
+        badge.textContent = (result.status === "ok" ? "✓ " : result.status === "warn" ? "⚠ " : "✗ ") + result.detail +
+          (result.at ? " · " + ageText(result.at) : "");
+        if (result.at) badge.title = "Last compatibility check: " + new Date(result.at).toLocaleString() + (stale ? " – a long time ago, check again" : "");
       } else if (/^https:/i.test(st.url)) {
+        badge.hidden = false;
         badge.className = "badge warn";
         badge.textContent = "https – receiver gets http://";
         badge.title = "Receivers cannot do https. Use “Compatibility check” to see whether the http:// address works.";
+      } else {
+        badge.hidden = true;
       }
     }
-    trackTyping(nameInput);
-    trackTyping(urlInput);
+    st._paint = paintBadge;
     nameInput.addEventListener("input", () => { st.name = nameInput.value; setDirty(true); });
-    urlInput.addEventListener("input", () => { st.url = urlInput.value; delete st.check; paintBadge(); setDirty(true); });
+    urlInput.addEventListener("input", () => { st.url = urlInput.value; st.check = knownChecks[st.url]; paintBadge(); setDirty(true); });
+    // a changed address is checked as soon as the field is left
+    urlInput.addEventListener("change", () => runCheck(st));
 
     const playButton = el("button", { class: "icon", title: "Listen in the browser", text: playingKey === key ? "■" : "▶", onclick: () => togglePlay(key, st, playButton) });
-    const checkButton = el("button", { class: "icon", title: "Compatibility check: does the address work the way your receiver gets it (http, audio stream)?", text: "Compatibility check", onclick: async () => {
-      checkButton.disabled = true; checkButton.textContent = "…";
-      try { st.check = await api("check?url=" + encodeURIComponent(st.url)); }
-      catch (e) { st.check = { status: "error", detail: e.errors[0] }; }
-      checkButton.disabled = false; checkButton.textContent = "Compatibility check"; paintBadge();
-    } });
+    const checkButton = el("button", { class: "icon", title: "Compatibility check: does the address work the way your receiver gets it (http, audio stream)? The result is remembered.", text: "Compatibility check", onclick: () => runCheck(st) });
     const deleteButton = el("button", { class: "icon danger", title: "Delete station", text: "🗑", onclick: () => {
       pushHistory(); state[ci].stations.splice(si, 1); setDirty(true); render();
     } });
-    tools.append(badge, playButton, checkButton, deleteButton);
+    tools.append(playButton, checkButton, deleteButton);
     paintBadge();
-    return el("li", { class: "station" }, [el("span", { class: "grip st-grip", title: "Drag to reorder", text: "⠿" }), nameInput, urlInput, tools]);
+    return el("li", { class: "station" }, [el("span", { class: "grip st-grip", title: "Drag to reorder", text: "⠿" }), nameInput, urlInput, tools, badge]);
   }
 
   function refreshTargets() {
@@ -278,8 +330,10 @@
           if (!state.length) { alert("Create a category first."); return; }
           const cat = state[Number($("search-target").value) || 0];
           pushHistory();
-          cat.stations.push({ name: r.name, url: r.url });
+          const added = { name: r.name, url: r.url };
+          cat.stations.push(added);
           setDirty(true); render();
+          runCheck(added);   // find out right away whether the receiver can play it
           showNotice("Added “" + r.name + "” to " + cat.name + " – don't forget to Save.");
         } });
         const meta = [r.country, r.codec, r.bitrate ? r.bitrate + " kbit/s" : ""].filter(Boolean).join(" · ");
@@ -306,7 +360,8 @@
     button.disabled = true; button.textContent = "Checking " + all.length + " stations…";
     try {
       const data = await api("check_many", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ urls: all.map((s) => s.url) }) });
-      data.results.forEach((r, i) => { all[i].check = r; });
+      data.results.forEach((r, i) => { rememberCheck(all[i].url, r); });
+      attachChecks();
     } catch (e) { showErrors(e.errors); }
     button.disabled = false; button.textContent = "Compatibility check (all)";
     render();
@@ -325,7 +380,7 @@
     if (!confirm("Throw away all unsaved changes and reload the saved favourites?")) return;
     try {
       const data = await api("stations");
-      state = data.categories; markSaved(); showErrors(null); render();
+      state = data.categories; loadChecks(data.checks); attachChecks(); markSaved(); showErrors(null); render();
       showNotice("Unsaved changes discarded.");
     } catch (e) { showErrors(e.errors); }
   });
@@ -335,6 +390,7 @@
     try {
       const data = await api("stations", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ categories: stripChecks(state) }) });
       state = data.categories;
+      attachChecks();
       markSaved(); showErrors(null); render();
       showNotice("Saved. The receiver shows the new order right away.");
     } catch (e) {
@@ -350,7 +406,7 @@
     if (!dirty && !confirm("Importing replaces your current favourites (a backup stays as stations.yml.bak). Continue?")) return;
     try {
       const data = await api("import", { method: "POST", headers: { "Content-Type": "text/yaml" }, body: await file.text() });
-      state = data.categories; markSaved(); showErrors(null); render(); showNotice("Imported and saved.");
+      state = data.categories; attachChecks(); markSaved(); showErrors(null); render(); showNotice("Imported and saved.");
     } catch (e) { showErrors(e.errors); }
   });
 
@@ -415,6 +471,8 @@
     try {
       const data = await api("stations");
       state = data.categories;
+      loadChecks(data.checks);
+      attachChecks();
       markSaved();
       $("version").textContent = data.version;
       $("banner-open").hidden = !data.open;

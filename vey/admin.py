@@ -11,7 +11,7 @@ from concurrent.futures import ThreadPoolExecutor
 import requests
 from flask import Blueprint, Response, abort, jsonify, request, send_from_directory
 
-from vey import __version__, auth, store
+from vey import __version__, auth, checks, store
 
 bp = Blueprint("vey_admin", __name__, url_prefix="/admin", static_folder="static", static_url_path="/static")
 
@@ -51,11 +51,16 @@ def _error(errors, status=400):
     return jsonify({"errors": errors}), status
 
 
+def _urls(categories):
+    return [s["url"] for c in categories for s in c["stations"]]
+
+
 @bp.route("/api/stations", methods=["GET"])
 def get_stations():
     try:
-        return jsonify({"categories": store.load(), "version": __version__, "open": not auth.is_protected(),
-                        "password_source": auth.source()})
+        categories = store.load()
+        return jsonify({"categories": categories, "version": __version__, "open": not auth.is_protected(),
+                        "password_source": auth.source(), "checks": checks.snapshot(_urls(categories))})
     except store.StoreError as err:
         return _error(err.errors, 500)
 
@@ -66,7 +71,9 @@ def put_stations():
     if not isinstance(body, dict) or "categories" not in body:
         return _error(["Expected JSON like {\"categories\": [...]}"])
     try:
-        return jsonify({"categories": store.save(body["categories"])})
+        saved = store.save(body["categories"])
+        checks.prune(_urls(saved))
+        return jsonify({"categories": saved})
     except store.StoreError as err:
         return _error(err.errors)
 
@@ -99,8 +106,9 @@ def export():
 @bp.route("/api/import", methods=["POST"])
 def import_stations():
     try:
-        categories = store.parse(request.get_data(as_text=True))
-        return jsonify({"categories": store.save(categories)})
+        saved = store.save(store.parse(request.get_data(as_text=True)))
+        checks.prune(_urls(saved))
+        return jsonify({"categories": saved})
     except store.StoreError as err:
         return _error(err.errors)
 
@@ -204,9 +212,16 @@ def check_url(url):
     return {"status": "error", "detail": detail}
 
 
+def check_and_remember(url):
+    result = check_url(url)
+    if urllib.parse.urlparse(url).scheme in ("http", "https"):
+        checks.record(url, result)  # the last result is shown (with its age) next time
+    return result
+
+
 @bp.route("/api/check", methods=["GET"])
 def check():
-    return jsonify(check_url(request.args.get("url", "").strip()))
+    return jsonify(check_and_remember(request.args.get("url", "").strip()))
 
 
 @bp.route("/api/check_many", methods=["POST"])
@@ -216,7 +231,7 @@ def check_many():
     if not isinstance(urls, list) or len(urls) > store.MAX_STATIONS or not all(isinstance(u, str) for u in urls):
         return _error(["Expected {\"urls\": [...]}"])
     with ThreadPoolExecutor(max_workers=4) as pool:
-        results = list(pool.map(lambda u: check_url(u.strip()), urls))
+        results = list(pool.map(lambda u: check_and_remember(u.strip()), urls))
     return jsonify({"results": results})
 
 

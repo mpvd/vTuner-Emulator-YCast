@@ -70,6 +70,7 @@ code { background: var(--bg); padding: 1px 5px; border-radius: 4px; }
 @media (max-width: 640px) {
   .stations { margin-left: 14px; padding-left: 8px; }
   .cat-foot { padding-left: 25px; }
+  .station .badge { grid-column: 2; }
   .station { grid-template-columns: auto 1fr; }
   .station input.url { grid-column: 2; }
   .station .tools { grid-column: 1 / -1; justify-content: flex-start; padding-left: 36px; }
@@ -88,3 +89,7 @@ dialog input { width: 100%; margin-top: 4px; }
 #search-panel { border: 2px solid var(--accent); }
 .panel-head { display: flex; justify-content: space-between; align-items: center; padding: 10px 12px 0; }
 .panel-hint { padding: 0 12px; margin: 6px 0 0; }
+
+.station .badge { grid-column: 2 / 4; justify-self: start; margin: 0 0 4px 2px; }
+.badge.neutral { background: var(--bg); color: var(--muted); }
+.badge.stale { opacity: .6; }

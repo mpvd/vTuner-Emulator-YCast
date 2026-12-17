@@ -384,7 +384,7 @@ class Suite:
         status, data = self.c.api("GET", "stations")
         assert data["categories"] == FIXTURE
 
-    def test_receiver_check(self):
+    def test_compatibility_check(self):
         server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), StreamHandler)
         threading.Thread(target=server.serve_forever, daemon=True).start()
         icy, icy_port = run_icy_server()
@@ -400,6 +400,28 @@ class Suite:
                 assert status == 200 and data["status"] == want, "%s -> %s %s (want %s)" % (url, status, data, want)
             status, data = self.c.api("POST", "check_many", {"urls": list(cases)})
             assert [r["status"] for r in data["results"]] == list(cases.values()), "check_many: %s" % data
+
+            # the last result is remembered per URL, with its age, for stations that are in the favourites
+            ok_url, missing_url, closed_url = base + "/ok", base + "/missing", "http://127.0.0.1:9/closed"
+            listed = [{"name": "Remembered", "stations": [{"name": "Fine", "url": ok_url}, {"name": "Gone", "url": missing_url},
+                                                          {"name": "Unchecked", "url": "http://stream.example.com/never-checked"}]}]
+            assert self.c.api("PUT", "stations", {"categories": listed})[0] == 200
+            self.c.api("GET", "check?url=" + urllib.parse.quote(ok_url, safe=""))
+            self.c.api("GET", "check?url=" + urllib.parse.quote(missing_url, safe=""))
+            status, data = self.c.api("GET", "stations")
+            remembered = data["checks"]
+            assert remembered[ok_url]["status"] == "ok" and remembered[missing_url]["status"] == "error", remembered
+            assert isinstance(remembered[ok_url]["age"], int) and 0 <= remembered[ok_url]["age"] < 60, remembered
+            assert "http://stream.example.com/never-checked" not in remembered, "result invented for an unchecked station"
+            assert closed_url not in remembered, "result kept for a URL that is not in the favourites"
+            if self.args.data_dir:
+                assert (Path(self.args.data_dir) / "checks.json").exists(), "checks.json not written"
+            # a new check replaces the old result; removing the station forgets it
+            self.c.api("GET", "check?url=" + urllib.parse.quote(missing_url, safe=""))
+            listed[0]["stations"].pop(1)
+            assert self.c.api("PUT", "stations", {"categories": listed})[0] == 200
+            status, data = self.c.api("GET", "stations")
+            assert missing_url not in data["checks"] and ok_url in data["checks"], data["checks"]
         finally:
             server.shutdown()
             icy.close()
@@ -467,7 +489,7 @@ def main():
                  suite.test_move_station_between_categories,
                  suite.test_invalid_data_is_rejected_and_file_unchanged, suite.test_csrf_header_and_password,
                  suite.test_password_management, suite.test_export_import_roundtrip,
-                 suite.test_receiver_check):
+                 suite.test_compatibility_check):
         suite.run(func)
     if args.dns_ip:
         suite.run(suite.test_dns)
