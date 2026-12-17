@@ -23,7 +23,7 @@ The heavy lifting is done by [YCast](https://github.com/milaq/YCast) (see [Credi
 * **Web editor** (`http://<container-ip>/admin`): reorder stations and categories with drag & drop, listen to a station in the
   browser, search Radio-Browser and add stations with one click, undo, export/import your list, optional password. Works on a phone, light and dark mode.
 * **Compatibility check**: tests every address the way your *receiver* would fetch it (receivers cannot do `https://`, and many
-  cannot play playlists) – so you notice a station that plays in your browser but would stay silent on the device.
+  cannot play playlists) – so you notice a station that plays in your browser but would stay silent on the device. The last result is remembered with its age.
 * **Built-in DNS server**: answers `*.vtuner.com` with the container's address and forwards everything else to your router.
 * **Own IP address** in your home network (macvlan/ipvlan) – no clash with Pi-hole or any other web server on port 80.
 * **`install.sh`** does the network part for you – no networking knowledge needed.
@@ -86,7 +86,7 @@ Open `http://<container-ip>/admin`.
 
 * Drag the **⠿** handles to reorder stations, move them between categories, or reorder categories. The order you see is the order on
   the receiver. Nothing counts until you press **Save**; the receiver shows the new list right away.
-* **▶** plays a station in your browser. **Compatibility check** tests it the way the receiver would fetch it (✓ audio, ⚠ playlist or https only, ✗ error). A station that works
+* **▶** plays a station in your browser. **Compatibility check** tests it the way the receiver would fetch it (✓ audio, ⚠ playlist or https only, ✗ error). The last result is remembered and shown at the station with its age (kept in `stations/checks.json`, faded after 30 days). A station is checked automatically when you add it or change its address; otherwise nothing runs in the background – you decide when to check again. A station that works
   in the browser but is marked *“works only via https”* will stay silent on the device – look for an `http://` address.
 * **Add from Radio-Browser** searches the directory (best voted first) and adds a station to the category you select.
 * **Export / Import** the list as `stations.yml`; every save keeps the previous version as `stations.yml.bak`.
