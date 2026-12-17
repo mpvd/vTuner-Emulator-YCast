@@ -14,8 +14,14 @@ PATCHES = [
     ("server.py",
      're.search("^[A-Za-z0-9]+\\.vtuner\\.com$"',
      're.search(r"^[A-Za-z0-9]+\\.vtuner\\.com$"'),
-    # YCast asks Radio-Browser without any timeout: if the API hangs, every page that needs it hangs
-    # (the receiver waits forever). Give up after a while and show an empty list instead.
+    # YCast asks Radio-Browser and the station logo hosts without any timeout: if one of them hangs, the request
+    # hangs forever (the receiver waits). Give up after a while and answer with an empty list / no logo instead.
+    ("station_icons.py",
+     "response = requests.get(station.icon, headers=headers)",
+     "response = requests.get(station.icon, headers=headers, timeout=(5, 10))"),
+    ("station_icons.py",
+     "except requests.exceptions.ConnectionError as err:",
+     "except requests.exceptions.RequestException as err:"),
     ("radiobrowser.py",
      "response = requests.get(API_ENDPOINT + '/json/' + url, headers=headers)",
      "response = requests.get(API_ENDPOINT + '/json/' + url, headers=headers, timeout=(5, 15))"),

@@ -23,7 +23,16 @@ jobs:
         run: diff <(bash install.sh --print-compose) docker-compose.yml
 
       - name: Build and test (including live Radio-Browser)
-        run: tests/run_tests.sh --online
+        run: |
+          set -o pipefail   # without it the exit code of tee would hide a failed test run
+          rc=0
+          tests/run_tests.sh --online 2>&1 | tee test.log || rc=$?
+          if [ "$rc" -ne 0 ]; then
+            # also show the interesting part as an annotation (readable without logging in)
+            msg="$(grep -v 'not playable' test.log | grep -E -B4 -A14 'FAIL|Traceback|Error' | head -c 7000 | sed ':a;N;$!ba;s/%/%25/g;s/\n/%0A/g')"
+            echo "::error title=Tests failed::$msg"
+          fi
+          exit "$rc"
 
       - name: Installer test (macvlan and ipvlan on a dummy interface)
         run: |
