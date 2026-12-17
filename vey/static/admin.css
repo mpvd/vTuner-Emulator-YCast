@@ -74,3 +74,12 @@ code { background: var(--bg); padding: 1px 5px; border-radius: 4px; }
   .station input.url { grid-column: 2; }
   .station .tools { grid-column: 1 / -1; justify-content: flex-start; padding-left: 36px; }
 }
+
+/* password dialog */
+dialog { border: 1px solid var(--line); border-radius: 12px; background: var(--card); color: var(--text);
+  padding: 16px 18px; width: min(420px, calc(100% - 32px)); }
+dialog::backdrop { background: rgba(0, 0, 0, .45); }
+dialog label { display: block; margin-top: 10px; font-size: .9rem; }
+dialog input { width: 100%; margin-top: 4px; }
+.dialog-actions { display: flex; gap: 8px; align-items: center; margin-top: 16px; }
+.banner button { margin-left: 8px; }

@@ -4,7 +4,7 @@ import os
 
 from ycast import server
 
-from vey import __version__
+from vey import __version__, auth
 from vey.admin import bp as admin_bp
 
 logging.basicConfig(format="%(asctime)s %(levelname)s: %(message)s", datefmt="%Y-%m-%d %H:%M:%S",
@@ -20,8 +20,9 @@ def main():
     server.app.register_blueprint(admin_bp)
     server.check_my_stations_feature(config)
     logging.info("vTuner-Emulator-YCast %s, favourites: %s", __version__, config)
-    if not os.environ.get("ADMIN_PASSWORD"):
-        logging.warning("The web editor (/admin) is not password protected - set ADMIN_PASSWORD to change that")
+    if not auth.is_protected():
+        logging.warning("The web editor (/admin) is not password protected - set a password in the editor "
+                        "(or ADMIN_PASSWORD in the .env file)")
     server.app.run(host="0.0.0.0", port=port)
 
 

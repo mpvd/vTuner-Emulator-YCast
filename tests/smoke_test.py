@@ -9,6 +9,7 @@ import argparse
 import base64
 import http.server
 import json
+import os
 import random
 import socket
 import struct
@@ -296,6 +297,59 @@ class Suite:
         status, _content = self.c.vtuner("denon.vtuner.com", "/ycast/")
         assert status == 200, "receiver endpoint -> %s" % status
 
+    def test_password_management(self):
+        base = self.args.base
+        if self.args.password:  # fixed by ADMIN_PASSWORD: read-only in the editor
+            status, data = self.c.api("GET", "stations")
+            assert data["password_source"] == "env" and data["open"] is False, data
+            status, data = self.c.api("POST", "password", {"new": "another1"})
+            assert status == 400 and "ADMIN_PASSWORD" in data["errors"][0], "%s %s" % (status, data)
+            status, data = self.c.api("POST", "password", {"remove": True, "current": self.args.password})
+            assert status == 400, "removing an env password -> %s" % status
+            return
+
+        def user(password=None):
+            return Client(base, password)
+
+        status, data = user().api("GET", "stations")
+        assert status == 200 and data["password_source"] == "none" and data["open"] is True, data
+        try:
+            status, data = user().api("POST", "password", {"new": "abc"})
+            assert status == 400, "too short password accepted (%s)" % status
+            status, data = user().api("POST", "password", {"new": "secret1"})
+            assert status == 200 and data["password_source"] == "file", "%s %s" % (status, data)
+
+            assert user().api("GET", "stations")[0] == 401, "editor still open after setting a password"
+            assert user("wrong").api("GET", "stations")[0] == 401, "wrong password accepted"
+            status, data = user("secret1").api("GET", "stations")
+            assert status == 200 and data["password_source"] == "file" and data["open"] is False, data
+            status, _content = self.c.vtuner("denon.vtuner.com", "/ycast/")
+            assert status == 200, "receiver endpoint is locked now (%s)" % status
+
+            mine = user("secret1")
+            assert mine.api("POST", "password", {"new": "secret2"})[0] == 403, "changed without current password"
+            assert mine.api("POST", "password", {"new": "secret2", "current": "nope"})[0] == 403, "wrong current accepted"
+            status, data = mine.api("POST", "password", {"new": "secret2", "current": "secret1"})
+            assert status == 200, "%s %s" % (status, data)
+            assert user("secret1").api("GET", "stations")[0] == 401, "old password still works"
+            assert user("secret2").api("GET", "stations")[0] == 200, "new password does not work"
+
+            if self.args.data_dir:
+                path = Path(self.args.data_dir) / "admin.json"
+                assert path.exists(), "admin.json not written"
+                assert oct(os.stat(path).st_mode & 0o777) == "0o600", "admin.json mode %s" % oct(os.stat(path).st_mode)
+                assert "secret2" not in path.read_text(), "password stored in plain text"
+
+            mine = user("secret2")
+            assert mine.api("POST", "password", {"remove": True, "current": "bad"})[0] == 403
+            status, data = mine.api("POST", "password", {"remove": True, "current": "secret2"})
+            assert status == 200 and data["password_source"] == "none", "%s %s" % (status, data)
+            status, data = user().api("GET", "stations")
+            assert status == 200 and data["open"] is True, "editor not open after removing the password"
+        finally:  # never leave the editor locked for the following tests
+            for password in ("secret2", "secret1"):
+                user(password).api("POST", "password", {"remove": True, "current": password})
+
     def test_export_import_roundtrip(self):
         self.c.api("PUT", "stations", {"categories": FIXTURE})
         status, _h, text = self.c.request("GET", "/admin/api/export")
@@ -387,7 +441,8 @@ def main():
                  suite.test_favourites_order_and_encoding, suite.test_reorder_takes_effect_immediately,
                  suite.test_move_station_between_categories,
                  suite.test_invalid_data_is_rejected_and_file_unchanged, suite.test_csrf_header_and_password,
-                 suite.test_export_import_roundtrip, suite.test_receiver_check):
+                 suite.test_password_management, suite.test_export_import_roundtrip,
+                 suite.test_receiver_check):
         suite.run(func)
     if args.dns_ip:
         suite.run(suite.test_dns)

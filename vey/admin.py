@@ -2,7 +2,7 @@
 import hmac
 import http.client
 import logging
-import os
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -11,7 +11,7 @@ from concurrent.futures import ThreadPoolExecutor
 import requests
 from flask import Blueprint, Response, abort, jsonify, request, send_from_directory
 
-from vey import __version__, store
+from vey import __version__, auth, store
 
 bp = Blueprint("vey_admin", __name__, url_prefix="/admin", static_folder="static", static_url_path="/static")
 
@@ -23,20 +23,18 @@ RADIO_BROWSER = "http://all.api.radio-browser.info/json/stations/search"
 USER_AGENT = "vTuner-Emulator-YCast/" + __version__
 
 
-def _password():
-    return os.environ.get("ADMIN_PASSWORD", "")
-
-
 @bp.before_request
 def guard():
-    password = _password()
-    if password:
-        auth = request.authorization
-        ok = auth is not None and hmac.compare_digest((auth.password or "").encode(), password.encode()) \
-            and hmac.compare_digest((auth.username or "").encode(), b"admin")
+    if auth.is_protected():
+        creds = request.authorization
+        ok = creds is not None and hmac.compare_digest((creds.username or "").encode(), auth.USERNAME.encode()) \
+            and auth.verify(creds.password or "")
         if not ok:
-            return Response("Login required (user: admin)", 401,
-                            {"WWW-Authenticate": 'Basic realm="vTuner-Emulator-YCast"'})
+            if creds is not None:
+                time.sleep(0.3)  # slows down guessing
+            return Response("Login required (user: %s). Forgot the password? Delete admin.json in the data folder "
+                            "(or set ADMIN_PASSWORD in the .env file)." % auth.USERNAME,
+                            401, {"WWW-Authenticate": 'Basic realm="vTuner-Emulator-YCast"'})
     # CSRF protection: every API call (except the plain download) must carry a custom header,
     # which a foreign web page cannot send without our consent.
     if request.path.startswith("/admin/api/") and request.path != "/admin/api/export" \
@@ -56,7 +54,8 @@ def _error(errors, status=400):
 @bp.route("/api/stations", methods=["GET"])
 def get_stations():
     try:
-        return jsonify({"categories": store.load(), "version": __version__, "open": not _password()})
+        return jsonify({"categories": store.load(), "version": __version__, "open": not auth.is_protected(),
+                        "password_source": auth.source()})
     except store.StoreError as err:
         return _error(err.errors, 500)
 
@@ -70,6 +69,21 @@ def put_stations():
         return jsonify({"categories": store.save(body["categories"])})
     except store.StoreError as err:
         return _error(err.errors)
+
+
+@bp.route("/api/password", methods=["POST"])
+def change_password():
+    body = request.get_json(silent=True)
+    if not isinstance(body, dict):
+        return _error(["Expected JSON like {\"new\": \"...\", \"current\": \"...\"}"])
+    try:
+        if body.get("remove"):
+            auth.clear_password(body.get("current"))
+        else:
+            auth.set_password(body.get("new"), body.get("current"))
+    except auth.AuthError as err:
+        return _error(err.errors, err.status)
+    return jsonify({"password_source": auth.source()})
 
 
 @bp.route("/api/export", methods=["GET"])

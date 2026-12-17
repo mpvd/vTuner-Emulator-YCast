@@ -282,7 +282,7 @@ fi
 
 if [[ $PASSWORD_SET -eq 0 && $ASSUME_YES -eq 0 ]]; then
     say
-    read -r -s -p "Password for the web editor (empty = no password): " PASSWORD
+    read -r -s -p "Password for the web editor (empty = none for now; you can set one later in the editor): " PASSWORD
     echo
     if [[ "$PASSWORD" == *"'"* ]]; then die "The password must not contain a single quote (')"; fi
 fi
@@ -330,7 +330,7 @@ compose_file >"$DIR/docker-compose.yml"
     echo "DNS='$DNS'"
     echo "# where all other DNS questions go (your router; use your Pi-hole here if you have one)"
     echo "DNS_UPSTREAM='$GATEWAY'"
-    echo "# protects the web editor (user: admin); empty = open to the whole network"
+    echo "# fixed password for the web editor (user: admin); empty = none (you can set one in the editor itself)"
     echo "ADMIN_PASSWORD='$PASSWORD'"
     echo "DEBUG='off'"
 } >"$DIR/.env"

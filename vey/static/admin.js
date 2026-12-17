@@ -9,6 +9,7 @@
   let playingKey = null;
   let history = [];        // snapshots for "Undo" (JSON strings, newest last)
   let savedSnapshot = "[]";
+  let passwordSource = "none";   // none | file | env
   let editing = null;      // input element currently being typed in (one undo step per field)
 
   // ---------- helpers ----------
@@ -352,6 +353,58 @@
     if (dirty) { event.preventDefault(); event.returnValue = ""; }
   });
 
+  // ---------- password ----------
+  function openPasswordDialog() {
+    if (dirty) { showNotice("Save or discard your changes first - the page reloads after the password changed."); return; }
+    const env = passwordSource === "env";
+    const set = passwordSource === "file";
+    $("pw-env").hidden = !env;
+    $("pw-intro").hidden = env;
+    $("pw-intro").textContent = set
+      ? "Change the password, or remove it to open the editor to everyone in your network again. The login user is “admin”."
+      : "Everyone in your network can change your favourites right now. Choose a password (at least 4 characters); the login user is “admin”. The receiver is not affected.";
+    $("pw-current-row").hidden = !set;
+    $("pw-new-row").hidden = env;
+    $("pw-repeat-row").hidden = env;
+    $("pw-remove").hidden = !set;
+    $("pw-save").hidden = env;
+    $("pw-save").textContent = set ? "Change password" : "Set password";
+    ["pw-current", "pw-new", "pw-repeat"].forEach((id) => { $(id).value = ""; });
+    $("pw-error").hidden = true;
+    $("pw-dialog").showModal();
+    (set ? $("pw-current") : $("pw-new")).focus();
+  }
+
+  async function sendPassword(payload) {
+    try {
+      await api("password", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
+      $("pw-dialog").close();
+      showNotice(payload.remove ? "Password removed." : "Password saved - log in as “admin” now.");
+      setTimeout(() => location.reload(), 900);   // the browser has to log in again with the new password
+    } catch (e) {
+      $("pw-error").textContent = e.errors[0];
+      $("pw-error").hidden = false;
+    }
+  }
+
+  $("btn-password").addEventListener("click", openPasswordDialog);
+  $("btn-banner-pw").addEventListener("click", openPasswordDialog);
+  $("pw-cancel").addEventListener("click", () => $("pw-dialog").close());
+  $("pw-form").addEventListener("submit", (event) => {
+    event.preventDefault();
+    if ($("pw-new").value !== $("pw-repeat").value) {
+      $("pw-error").textContent = "The two new passwords are not the same.";
+      $("pw-error").hidden = false;
+      return;
+    }
+    sendPassword({ new: $("pw-new").value, current: $("pw-current").value });
+  });
+  $("pw-remove").addEventListener("click", () => {
+    if (confirm("Remove the password? Everyone in your network can then edit your favourites.")) {
+      sendPassword({ remove: true, current: $("pw-current").value });
+    }
+  });
+
   // ---------- start ----------
   (async function init() {
     try {
@@ -360,6 +413,7 @@
       markSaved();
       $("version").textContent = data.version;
       $("banner-open").hidden = !data.open;
+      passwordSource = data.password_source;
       render();
     } catch (e) { showErrors(e.errors); }
   })();

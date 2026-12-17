@@ -21,7 +21,7 @@ The heavy lifting is done by [YCast](https://github.com/milaq/YCast) (see [Credi
 ## Features
 
 * **Web editor** (`http://<container-ip>/admin`): reorder stations and categories with drag & drop, listen to a station in the
-  browser, search Radio-Browser and add stations with one click, export/import your list. Works on a phone, light and dark mode.
+  browser, search Radio-Browser and add stations with one click, undo, export/import your list, optional password. Works on a phone, light and dark mode.
 * **Receiver check**: tests every address the way the *receiver* sees it (receivers cannot do `https://`) – so you notice a
   station that plays in your browser but would stay silent on the device.
 * **Built-in DNS server**: answers `*.vtuner.com` with the container's address and forwards everything else to your router.
@@ -91,9 +91,13 @@ Open `http://<container-ip>/admin`.
 * **Add from Radio-Browser** searches the directory (best voted first) and adds a station to the category you select.
 * **Export / Import** the list as `stations.yml`; every save keeps the previous version as `stations.yml.bak`.
 * **Undo** (button or Ctrl+Z) steps back through your changes; **Discard all** throws away everything you did since the last save.
-* **Password:** the editor is open to everyone in your network until you set one. Put `ADMIN_PASSWORD='your-password'` into the
-  `.env` file in the installation folder (`./vtuner-ycast/.env`) and run `docker compose up -d` there; the login user is `admin`.
-  (`install.sh` also asks for it, or use `--password`.)
+* **Password:** until you set one, everyone in your network can edit the list (the editor tells you so). Click **🔒 Password**
+  in the editor to set, change or remove it – no restart, no file editing. The login user is `admin`. The password is stored as a
+  hash in `stations/admin.json`; the receiver is never affected. Plain HTTP is used, so it is a latch against kids and guests, not
+  protection against someone who can sniff your network.
+  *Forgot it?* Delete `stations/admin.json` – the editor is open again right away.
+  Alternatively fix the password in the `.env` file (`ADMIN_PASSWORD='your-password'`, then `docker compose up -d`); that value wins
+  over the one from the editor and is then read-only in the editor.
 
 The favourites are an ordinary file, `stations/stations.yml`, which you can also edit by hand:
 
@@ -142,7 +146,7 @@ Settings are environment variables (`.env` for Compose).
 | `VEY_IP` | – | the container's address; also the address the DNS server hands out |
 | `DNS` | `off` (`install.sh` suggests `on`) | `on` starts the DNS server for `*.vtuner.com` / `*.vtuner.net` |
 | `DNS_UPSTREAM` | detected, else `1.1.1.1` | where all other DNS questions go (`install.sh` uses your router) |
-| `ADMIN_PASSWORD` | empty | password for `/admin` (user `admin`) |
+| `ADMIN_PASSWORD` | empty | fixed password for `/admin` (user `admin`); wins over a password set in the editor |
 | `PORT` | `80` | port of YCast and the web editor |
 | `CONFIG` | `/data/stations.yml` | favourites file inside the `/data` volume |
 | `DEBUG` | `off` | `on` = verbose log, including every DNS query |

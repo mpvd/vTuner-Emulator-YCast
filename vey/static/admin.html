@@ -18,7 +18,8 @@
   </header>
 
   <div id="banner-open" class="banner" hidden>
-    This editor is open to everyone in your network. Set <code>ADMIN_PASSWORD</code> to protect it.
+    This editor is open to everyone in your network.
+    <button id="btn-banner-pw">Set a password</button>
   </div>
   <div id="errors" class="banner error" hidden></div>
   <div id="notice" class="banner ok" hidden></div>
@@ -31,6 +32,7 @@
       <button id="btn-check-all">Receiver check (all)</button>
       <button id="btn-search-toggle">Add from Radio-Browser</button>
       <span class="spacer"></span>
+      <button id="btn-password" title="Protect the editor with a password">🔒 Password</button>
       <a id="btn-export" href="/admin/api/export" download="stations.yml" class="button">Export</a>
       <label class="button" for="file-import">Import</label>
       <input id="file-import" type="file" accept=".yml,.yaml,.txt" hidden>
@@ -51,6 +53,28 @@
 
     <div id="categories"></div>
   </main>
+
+  <dialog id="pw-dialog">
+    <form id="pw-form">
+      <h2>Password for this editor</h2>
+      <p id="pw-env" class="hint" hidden>The password is fixed by <code>ADMIN_PASSWORD</code> in the <code>.env</code> file.
+        Change it there and run <code>docker compose up -d</code>. (The login user is <code>admin</code>.)</p>
+      <p id="pw-intro" class="hint"></p>
+      <label id="pw-current-row" hidden>Current password
+        <input id="pw-current" type="password" autocomplete="current-password"></label>
+      <label id="pw-new-row">New password
+        <input id="pw-new" type="password" autocomplete="new-password" minlength="4" maxlength="200"></label>
+      <label id="pw-repeat-row">Repeat new password
+        <input id="pw-repeat" type="password" autocomplete="new-password" maxlength="200"></label>
+      <div id="pw-error" class="banner error" hidden></div>
+      <div class="dialog-actions">
+        <button type="button" id="pw-remove" class="danger" hidden>Remove password</button>
+        <span class="spacer"></span>
+        <button type="button" id="pw-cancel">Cancel</button>
+        <button id="pw-save" class="primary">Set password</button>
+      </div>
+    </form>
+  </dialog>
 
   <footer>vTuner-Emulator-YCast <span id="version"></span> ·
     <a href="https://github.com/mpvd/vTuner-Emulator-YCast">GitHub</a></footer>
