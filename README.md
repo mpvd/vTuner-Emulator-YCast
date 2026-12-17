@@ -201,6 +201,9 @@ bash install.sh --print-compose # must equal docker-compose.yml (checked in CI)
 CI (`.github/workflows/ci.yml`) runs shellcheck, all tests, the installer test and the 1.2 comparison for every push. Pushes to
 `master` publish the image to GHCR (`latest` and the number in `VERSION`) for all four architectures.
 
+Releases: push a tag like `v2.1` – the CI creates the GitHub release from `.github/release-notes/2.1.md` (no API token needed).
+CI logs can only be read when logged in to GitHub, so a failing test run also prints its failing lines as an annotation on the job.
+
 Layout: `Dockerfile`, `docker/` (entrypoint, healthcheck, YCast patches), `vey/` (starter and web editor), `install.sh`, `tests/`.
 
 ## Credits and license
