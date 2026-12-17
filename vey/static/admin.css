@@ -16,6 +16,7 @@ body { margin: 0; background: var(--bg); color: var(--text);
   font: 16px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
 header { position: sticky; top: 0; z-index: 5; display: flex; justify-content: space-between; align-items: center;
   gap: 12px; padding: 10px 16px; background: var(--card); border-bottom: 1px solid var(--line); }
+a { color: var(--accent); }
 h1 { font-size: 1.2rem; margin: 0; }
 h2 { font-size: 1rem; margin: 0; }
 main, footer { max-width: 900px; margin: 0 auto; padding: 0 16px; }

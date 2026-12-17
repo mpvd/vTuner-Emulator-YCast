@@ -2,7 +2,13 @@ name: CI
 
 on:
   push:
+    paths-ignore:  # documentation only: nothing to build or test
+      - 'README.md'
+      - 'docs/**'
   pull_request:
+    paths-ignore:
+      - 'README.md'
+      - 'docs/**'
 
 permissions:
   contents: read
