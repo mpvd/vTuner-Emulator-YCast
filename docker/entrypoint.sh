@@ -9,6 +9,15 @@ set -eu
 
 echo "vTuner-Emulator-YCast $(cat /app/VERSION) (YCast commit $(cut -c1-7 /app/YCAST_COMMIT))"
 
+# Version 1.x kept the favourites in /srv/ycast/ycast/stations. If an old "docker run" command still mounts that
+# folder, keep using it, so an update to this image does not hide the user's list.
+LEGACY_DIR=/srv/ycast/ycast/stations
+if [ "$CONFIG" = /data/stations.yml ] && [ -d "$LEGACY_DIR" ]; then
+    CONFIG="$LEGACY_DIR/stations.yml"
+    export CONFIG
+    echo "Favourites folder of version 1.x found - using $LEGACY_DIR (new installations use /data)."
+fi
+
 mkdir -p "$(dirname "$CONFIG")"
 if [ ! -s "$CONFIG" ]; then
     cp /app/stations.example.yml "$CONFIG"

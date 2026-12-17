@@ -49,13 +49,17 @@ run_case() {
     if [[ -n "${SEED:-}" ]]; then
         docker run --rm -v "$VOLUME":/d -v "$PWD/tests/fixtures":/f:ro --entrypoint cp "$IMAGE" "/f/$SEED" /d/stations.yml
     fi
-    docker run -d --name "$NAME" -v "$VOLUME":/data "${env[@]}" "$IMAGE" >/dev/null
+    local mount="${MOUNT:-/data}"
+    docker run -d --name "$NAME" -v "$VOLUME":"$mount" "${env[@]}" "$IMAGE" >/dev/null
     wait_healthy || { FAILED=1; return; }
     local ip
     ip="$(docker inspect --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$NAME")"
-    local common=(docker run --rm --network "container:$NAME" -v "$PWD/tests":/tests:ro -v "$VOLUME":/data:ro --entrypoint python3 "$IMAGE")
-    "${common[@]}" /tests/smoke_test.py --base http://127.0.0.1:80 --data-dir /data "${smoke[@]//__IP__/$ip}" || FAILED=1
+    local common=(docker run --rm --network "container:$NAME" -v "$PWD/tests":/tests:ro -v "$VOLUME":"$mount":ro --entrypoint python3 "$IMAGE")
+    "${common[@]}" /tests/smoke_test.py --base http://127.0.0.1:80 --data-dir "$mount" "${smoke[@]//__IP__/$ip}" || FAILED=1
     "${common[@]}" /tests/virtual_receivers.py --base http://127.0.0.1:80 $ONLINE || FAILED=1
+    if [[ "$mount" != /data ]] && docker exec "$NAME" test -e /data/stations.yml; then
+        echo "FAIL: favourites were created in /data although $mount is mounted"; FAILED=1
+    fi
 }
 
 echo
@@ -68,6 +72,7 @@ docker run --rm --entrypoint python3 -v "$PWD/tests":/tests:ro "$IMAGE" /tests/t
 run_case "Fresh volume, DNS on" --fresh --dns-ip __IP__ $ONLINE -- -e DNS=on
 run_case "Fresh volume, password" --fresh --password 'p4ss word' -- -e ADMIN_PASSWORD='p4ss word'
 SEED=stations.yml run_case "Existing favourites must not be overwritten" --seeded -- -e DEBUG=on
+SEED=stations.yml MOUNT=/srv/ycast/ycast/stations run_case "Old 1.x docker run command (favourites in the old folder)" --seeded --
 
 echo
 if [[ $FAILED -eq 0 ]]; then echo "ALL TESTS PASSED"; else echo "TESTS FAILED"; fi

@@ -12,6 +12,7 @@ This container brings it back – with your own favourites.** It pretends to be 
 * 🧭 **Built-in DNS server – no changes on your router.** The only setting on the receiver:
   **enter the container IP as its DNS server.**
 * 📦 Runs on a Raspberry Pi, NAS or PC (amd64, arm64, armv7, armv6). Image: `ghcr.io/mpvd/vtuner-emulator-ycast`
+  or `mpvd/vtuner-emulator-ycast` on Docker Hub
 
 ![The web editor in dark mode, showing the result of the compatibility check](docs/editor.png)
 
@@ -133,9 +134,20 @@ Settings are environment variables (`.env` for Compose):
 
 ## Upgrading from 1.2 / Docker Hub
 
-The old Docker Hub image `mpvd/vtuner-emulator-ycast` (2020, ARM only) is no longer maintained. Remove the old container,
-run `install.sh`, then copy your old `/home/vtuner/stations.yml` to `./vtuner-ycast/stations/stations.yml` (or use
-**Import** in the editor). `build.sh` and `run.sh` are gone; the favourites folder is now `/data`.
+**Your old `docker run` command keeps working.** Since 2.0.1 the image finds your favourites in the old folder
+(`/srv/ycast/ycast/stations`), so pulling the new image and re-creating the container is enough – and you get the web
+editor at `http://<docker-host>/admin`:
+
+```bash
+docker pull mpvd/vtuner-emulator-ycast:latest
+docker rm -f vtuner-ycast
+# then start it with your old command, e.g.
+docker run -d --name vtuner-ycast -v /home/vtuner/:/srv/ycast/ycast/stations/ -p 80:80 --restart unless-stopped mpvd/vtuner-emulator-ycast:latest
+```
+
+The image is the same on Docker Hub (`mpvd/vtuner-emulator-ycast`) and GHCR (`ghcr.io/mpvd/vtuner-emulator-ycast`).
+For the built-in DNS server and an own IP address, switch to `install.sh` and copy your `/home/vtuner/stations.yml` to
+`./vtuner-ycast/stations/stations.yml` (or use **Import** in the editor). `build.sh` and `run.sh` are gone.
 
 ## How it was tested
 
@@ -155,7 +167,9 @@ bash install.sh --print-compose  # must equal docker-compose.yml
 ```
 
 CI runs shellcheck, all tests, the installer test and the 1.2 comparison on every push; pushes to `master` publish the image
-to GHCR (`latest` and the number in `VERSION`). A tag like `v2.1` creates the GitHub release from
+to GHCR (`latest` and the number in `VERSION`). Docker Hub gets a copy of each release (description: `docs/dockerhub.md`):
+`docker buildx imagetools create -t mpvd/vtuner-emulator-ycast:<version> -t mpvd/vtuner-emulator-ycast:latest ghcr.io/mpvd/vtuner-emulator-ycast:<version>`.
+A tag like `v2.1` creates the GitHub release from
 `.github/release-notes/2.1.md`. Failing test lines also show up as an annotation, readable without logging in.
 
 Layout: `Dockerfile`, `docker/` (entrypoint, healthcheck, YCast patches), `vey/` (starter and web editor), `install.sh`, `tests/`.
@@ -172,6 +186,8 @@ Layout: `Dockerfile`, `docker/` (entrypoint, healthcheck, YCast patches), `vey/`
 
 ## Release notes
 
+* **[2.0.1](https://github.com/mpvd/vTuner-Emulator-YCast/releases/tag/v2.0.1)** – old 1.x `docker run` commands keep
+  working (favourites in the old folder are found); image on Docker Hub again; readable links in dark mode.
 * **[2.0](https://github.com/mpvd/vTuner-Emulator-YCast/releases/tag/v2.0)** – web editor, compatibility check, built-in
   DNS server, `install.sh`, multi-arch image on GHCR, automated tests. New way to install (see
   [Upgrading](#upgrading-from-12--docker-hub)).
