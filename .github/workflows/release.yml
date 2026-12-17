@@ -1,0 +1,28 @@
+name: Release
+
+# Pushing a tag like v2.0 creates a GitHub release from .github/release-notes/2.0.md
+# (the image itself is published by ci.yml on every push to master).
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          version="${TAG#v}"
+          notes=".github/release-notes/${version}.md"
+          if [ -f "$notes" ]; then
+            gh release create "$TAG" --title "$version" --notes-file "$notes" --latest
+          else
+            gh release create "$TAG" --title "$version" --generate-notes --latest
+          fi
