@@ -10,6 +10,7 @@ Usage: virtual_receivers.py --base http://127.0.0.1:80 [--online]
 """
 import argparse
 import concurrent.futures
+import http.client
 import sys
 import urllib.error
 import urllib.parse
@@ -42,19 +43,24 @@ DEVICE = "mac=0011223344AA&dlang=eng&fver=1.2"
 class Receiver:
     def __init__(self, name, profile, base, online):
         self.name, self.p, self.base, self.online = name, profile, base.rstrip("/"), online
-        self.errors, self.pages, self.favourite_urls = [], 0, []
+        self.errors, self.warnings, self.pages, self.favourite_urls = [], [], 0, []
         self.dirs = self.stations = 0
 
     def error(self, where, message):
         self.errors.append("[%s] %s: %s" % (self.name, where, message))
 
+    def warn(self, where, message):
+        self.warnings.append("[%s] %s: %s" % (self.name, where, message))
+
     def get(self, path_and_query):
         req = urllib.request.Request(self.base + path_and_query, headers={"Host": self.p["host"]})
         try:
-            with OPENER.open(req, timeout=30) as resp:
+            with OPENER.open(req, timeout=40) as resp:
                 return resp.status, resp.read()
         except urllib.error.HTTPError as err:
             return err.code, b""
+        except (OSError, http.client.HTTPException):
+            return 0, b""  # no answer (timeout, connection problem)
 
     def page(self, link, start=None):
         """Fetch one page (relative or absolute link on the vTuner host)."""
@@ -70,7 +76,12 @@ class Receiver:
         status, content = self.get(path)
         self.pages += 1
         if status != 200:
-            self.error(link, "HTTP %s" % status)
+            if "/ycast/radiobrowser" in link and (status == 0 or status >= 500):
+                # Radio-Browser is a live service on the internet and sometimes slow or down:
+                # that is worth a warning, but it must not fail a build
+                self.warn(link, "Radio-Browser did not answer (%s)" % ("no answer" if status == 0 else "HTTP %s" % status))
+            else:
+                self.error(link, "HTTP %s" % status if status else "no answer")
             return None, -1
         try:
             root = ET.fromstring(content)
@@ -186,8 +197,10 @@ def main():
     for name, profile in PROFILES.items():
         receiver = Receiver(name, profile, args.base, args.online)
         receiver.run()
-        print("%-7s pages=%-3d directories=%-3d stations=%-4d errors=%d" %
-              (name, receiver.pages, receiver.dirs, receiver.stations, len(receiver.errors)))
+        print("%-7s pages=%-3d directories=%-3d stations=%-4d errors=%d warnings=%d" %
+              (name, receiver.pages, receiver.dirs, receiver.stations, len(receiver.errors), len(receiver.warnings)))
+        for message in receiver.warnings[:5]:
+            print("    warning:", message)
         for message in receiver.errors[:20]:
             print("   ", message)
         failed |= bool(receiver.errors)

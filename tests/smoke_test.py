@@ -15,6 +15,7 @@ import socket
 import struct
 import sys
 import threading
+import time
 import traceback
 import urllib.error
 import urllib.parse
@@ -185,6 +186,21 @@ def run_icy_server():
 
 
 # ---------------------------------------------------------------- tests
+class Skip(Exception):
+    """Test not applicable (e.g. an external service is down)."""
+
+
+def radiobrowser_reachable():
+    for _ in range(3):
+        try:
+            with urllib.request.urlopen("http://all.api.radio-browser.info/json/stats", timeout=10) as resp:
+                if resp.status == 200:
+                    return True
+        except (OSError, ValueError):
+            time.sleep(3)
+    return False
+
+
 class Suite:
     def __init__(self, args):
         self.args = args
@@ -198,6 +214,9 @@ class Suite:
             func()
             self.results.append((name, None))
             print("PASS  %s" % name)
+        except Skip as why:
+            self.results.append((name, None))
+            print("SKIP  %s: %s" % (name, why))
         except Exception as err:  # noqa: BLE001 - report every failure
             self.results.append((name, err))
             print("FAIL  %s: %s" % (name, err))
@@ -394,6 +413,8 @@ class Suite:
 
     # -- online
     def test_online_radiobrowser_and_logos(self):
+        if not radiobrowser_reachable():
+            raise Skip("Radio-Browser is not reachable right now (external service)")
         host = HOSTS[0]
         menu = follow(self.c, host, "http://%s/ycast/radiobrowser/popular/?vtuner=true" % host)
         stations = [i for i in menu if i.findtext("ItemType") == "Station"]

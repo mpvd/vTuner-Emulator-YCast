@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Apply the two small patches to the pinned YCast sources.
+"""Apply the small patches to the pinned YCast sources.
 
 Fails loudly if a patch does not apply, so a changed upstream cannot go unnoticed.
 Usage: patch_ycast.py <path to the ycast package>
@@ -14,6 +14,14 @@ PATCHES = [
     ("server.py",
      're.search("^[A-Za-z0-9]+\\.vtuner\\.com$"',
      're.search(r"^[A-Za-z0-9]+\\.vtuner\\.com$"'),
+    # YCast asks Radio-Browser without any timeout: if the API hangs, every page that needs it hangs
+    # (the receiver waits forever). Give up after a while and show an empty list instead.
+    ("radiobrowser.py",
+     "response = requests.get(API_ENDPOINT + '/json/' + url, headers=headers)",
+     "response = requests.get(API_ENDPOINT + '/json/' + url, headers=headers, timeout=(5, 15))"),
+    ("radiobrowser.py",
+     "except requests.exceptions.ConnectionError as err:",
+     "except requests.exceptions.RequestException as err:"),
 ]
 
 root = pathlib.Path(sys.argv[1])

@@ -61,6 +61,9 @@ run_case() {
 echo
 echo "== Search error handling (fake Radio-Browser)"
 docker run --rm --entrypoint python3 -v "$PWD/tests":/tests:ro "$IMAGE" /tests/test_search.py || FAILED=1
+echo
+echo "== YCast gives up when Radio-Browser hangs (takes ~15 s)"
+docker run --rm --entrypoint python3 -v "$PWD/tests":/tests:ro "$IMAGE" /tests/test_ycast_timeout.py || FAILED=1
 
 run_case "Fresh volume, DNS on" --fresh --dns-ip __IP__ $ONLINE -- -e DNS=on
 run_case "Fresh volume, password" --fresh --password 'p4ss word' -- -e ADMIN_PASSWORD='p4ss word'

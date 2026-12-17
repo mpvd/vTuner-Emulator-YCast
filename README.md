@@ -181,7 +181,7 @@ The old image `mpvd/vtuner-emulator-ycast` on Docker Hub (last updated 2020, ARM
 * **Real hardware:** a Denon receiver (up to version 1.2, with real use). I no longer own a receiver, so 2.0 could not be tried on a
   device.
 * **Same answers as 1.2:** the receiver-facing code is the same YCast as in 1.2 (checked file by file: only the Radio-Browser fix,
-  a debug `print` and two compatibility patches differ). In CI the **old 1.2 image runs next to the new one** (under QEMU) with the
+  a debug `print` and three small patches differ). In CI the **old 1.2 image runs next to the new one** (under QEMU) with the
   same favourites, and every receiver request has to be answered byte for byte alike.
 * **Virtual receivers:** three simulated devices (Denon/Marantz, Yamaha, Onkyo/Pioneer) log in and walk the whole menu tree with the
   paging style of their vendor. They check that every page is valid XML, that all links stay on the vTuner host name, that
@@ -206,7 +206,7 @@ Layout: `Dockerfile`, `docker/` (entrypoint, healthcheck, YCast patches), `vey/`
 ## Credits and license
 
 * **[YCast](https://github.com/milaq/YCast)** by Micha LaQua (GPLv3) does the vTuner emulation. The image contains the upstream commit
-  `f349a26` (Dec 2020; upstream is no longer maintained, so it is pinned) with two small patches (`docker/patch_ycast.py`): Pillow
+  `f349a26` (Dec 2020; upstream is no longer maintained, so it is pinned) with three small patches (`docker/patch_ycast.py`): a timeout for Radio-Browser requests (upstream waits forever when the API hangs), Pillow
   10+ compatibility for station logos and a regular-expression warning.
 * Inspired by [netraams/ycast-docker](https://hub.docker.com/r/netraams/ycast-docker).
 * Web editor drag & drop: [SortableJS](https://github.com/SortableJS/Sortable) (MIT), DNS: [dnsmasq](https://thekelleys.org.uk/dnsmasq/doc.html) (GPL),
