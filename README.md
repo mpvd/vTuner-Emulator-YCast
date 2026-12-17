@@ -22,8 +22,8 @@ The heavy lifting is done by [YCast](https://github.com/milaq/YCast) (see [Credi
 
 * **Web editor** (`http://<container-ip>/admin`): reorder stations and categories with drag & drop, listen to a station in the
   browser, search Radio-Browser and add stations with one click, undo, export/import your list, optional password. Works on a phone, light and dark mode.
-* **Receiver check**: tests every address the way the *receiver* sees it (receivers cannot do `https://`) – so you notice a
-  station that plays in your browser but would stay silent on the device.
+* **Compatibility check**: tests every address the way your *receiver* would fetch it (receivers cannot do `https://`, and many
+  cannot play playlists) – so you notice a station that plays in your browser but would stay silent on the device.
 * **Built-in DNS server**: answers `*.vtuner.com` with the container's address and forwards everything else to your router.
 * **Own IP address** in your home network (macvlan/ipvlan) – no clash with Pi-hole or any other web server on port 80.
 * **`install.sh`** does the network part for you – no networking knowledge needed.
@@ -86,7 +86,7 @@ Open `http://<container-ip>/admin`.
 
 * Drag the **⠿** handles to reorder stations, move them between categories, or reorder categories. The order you see is the order on
   the receiver. Nothing counts until you press **Save**; the receiver shows the new list right away.
-* **▶** plays a station in your browser. **Receiver check** tests it the way the receiver would fetch it. A station that works
+* **▶** plays a station in your browser. **Compatibility check** tests it the way the receiver would fetch it (✓ audio, ⚠ playlist or https only, ✗ error). A station that works
   in the browser but is marked *“works only via https”* will stay silent on the device – look for an `http://` address.
 * **Add from Radio-Browser** searches the directory (best voted first) and adds a station to the category you select.
 * **Export / Import** the list as `stations.yml`; every save keeps the previous version as `stations.yml.bak`.
@@ -161,7 +161,7 @@ Settings are environment variables (`.env` for Compose).
   there. `install.sh` suggests addresses at the top of your range (`.250` downwards).
 * **The receiver is silent after the container was switched off.** Without DNS server 2 (the router) the receiver cannot resolve
   any name while the container is down. Enter your router as DNS server 2.
-* **A station plays in the browser but not on the receiver.** Receivers do not speak `https://`. Use the **Receiver check**
+* **A station plays in the browser but not on the receiver.** Receivers do not speak `https://`. Use the **Compatibility check**
   and look for an `http://` address of the same station. Playlist files (`.m3u`, `.pls`) and HLS (`.m3u8`) do not work either.
 * **Check the log:** `docker compose logs -f` (or `docker logs vtuner-ycast`). Set `DEBUG=on` to see every request.
 * **`exec format error`** (old images only supported one CPU type) is gone: the image now exists for amd64, arm64, armv7 and armv6.
@@ -178,7 +178,7 @@ The old image `mpvd/vtuner-emulator-ycast` on Docker Hub (last updated 2020, ARM
 
 ## How this was tested
 
-* **Real hardware:** a Denon receiver (up to version 1.2, with real use). I no longer own a receiver, so 1.3 could not be tried on a
+* **Real hardware:** a Denon receiver (up to version 1.2, with real use). I no longer own a receiver, so 2.0 could not be tried on a
   device.
 * **Same answers as 1.2:** the receiver-facing code is the same YCast as in 1.2 (checked file by file: only the Radio-Browser fix,
   a debug `print` and two compatibility patches differ). In CI the **old 1.2 image runs next to the new one** (under QEMU) with the
@@ -215,7 +215,8 @@ Layout: `Dockerfile`, `docker/` (entrypoint, healthcheck, YCast patches), `vey/`
 
 ## Release notes
 
-* **1.3** – Web editor with drag & drop, station preview, Radio-Browser search and receiver check · built-in DNS server for
+* **2.0** – a new major version, because the way you install and run it changed: image on GHCR instead of Docker Hub, favourites in `/data`,
+  `install.sh` and `docker compose` instead of `build.sh`/`run.sh` (see [Upgrading](#upgrading-from-12--docker-hub)). New: web editor with drag & drop, station preview, Radio-Browser search and compatibility check · built-in DNS server for
   `*.vtuner.com` · `install.sh` sets up an own LAN address (macvlan/ipvlan) · multi-arch image (amd64, arm64, armv7, armv6) on GHCR ·
   reproducible build (YCast pinned, no more missing `ycast/` folder) · fixes: Radio-Browser logos with current Pillow, station lookup by id ·
   example list cleaned of dead streams · automated tests incl. comparison with 1.2

@@ -188,7 +188,7 @@
       } else if (/^https:/i.test(st.url)) {
         badge.className = "badge warn";
         badge.textContent = "https – receiver gets http://";
-        badge.title = "Receivers cannot do https. Use “Receiver check” to see whether the http:// address works.";
+        badge.title = "Receivers cannot do https. Use “Compatibility check” to see whether the http:// address works.";
       }
     }
     trackTyping(nameInput);
@@ -197,11 +197,11 @@
     urlInput.addEventListener("input", () => { st.url = urlInput.value; delete st.check; paintBadge(); setDirty(true); });
 
     const playButton = el("button", { class: "icon", title: "Listen in the browser", text: playingKey === key ? "■" : "▶", onclick: () => togglePlay(key, st, playButton) });
-    const checkButton = el("button", { class: "icon", title: "Receiver check: does the address work the way the receiver gets it?", text: "Receiver check", onclick: async () => {
+    const checkButton = el("button", { class: "icon", title: "Compatibility check: does the address work the way your receiver gets it (http, audio stream)?", text: "Compatibility check", onclick: async () => {
       checkButton.disabled = true; checkButton.textContent = "…";
       try { st.check = await api("check?url=" + encodeURIComponent(st.url)); }
       catch (e) { st.check = { status: "error", detail: e.errors[0] }; }
-      checkButton.disabled = false; checkButton.textContent = "Receiver check"; paintBadge();
+      checkButton.disabled = false; checkButton.textContent = "Compatibility check"; paintBadge();
     } });
     const deleteButton = el("button", { class: "icon danger", title: "Delete station", text: "🗑", onclick: () => {
       pushHistory(); state[ci].stations.splice(si, 1); setDirty(true); render();
@@ -267,7 +267,10 @@
     list.replaceChildren();
     try {
       const data = await api("search?q=" + encodeURIComponent($("search-q").value));
-      status.textContent = data.results.length ? data.results.length + " stations found in Radio-Browser (best voted first)" : "Nothing found in Radio-Browser.";
+      const term = $("search-q").value.trim();
+      status.textContent = data.results.length
+        ? data.results.length + " stations found in Radio-Browser (best voted first)"
+        : "No station matching “" + term + "” found in Radio-Browser. Try a shorter or different search term.";
       data.results.forEach((r) => {
         const playBtn = el("button", { class: "icon play", title: "Listen", text: "▶" });
         playBtn.addEventListener("click", () => playResult(r.url, playBtn));
@@ -305,7 +308,7 @@
       const data = await api("check_many", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ urls: all.map((s) => s.url) }) });
       data.results.forEach((r, i) => { all[i].check = r; });
     } catch (e) { showErrors(e.errors); }
-    button.disabled = false; button.textContent = "Receiver check (all)";
+    button.disabled = false; button.textContent = "Compatibility check (all)";
     render();
   });
 

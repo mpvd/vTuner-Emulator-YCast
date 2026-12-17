@@ -58,6 +58,10 @@ run_case() {
     "${common[@]}" /tests/virtual_receivers.py --base http://127.0.0.1:80 $ONLINE || FAILED=1
 }
 
+echo
+echo "== Search error handling (fake Radio-Browser)"
+docker run --rm --entrypoint python3 -v "$PWD/tests":/tests:ro "$IMAGE" /tests/test_search.py || FAILED=1
+
 run_case "Fresh volume, DNS on" --fresh --dns-ip __IP__ $ONLINE -- -e DNS=on
 run_case "Fresh volume, password" --fresh --password 'p4ss word' -- -e ADMIN_PASSWORD='p4ss word'
 SEED=stations.yml run_case "Existing favourites must not be overwritten" --seeded -- -e DEBUG=on

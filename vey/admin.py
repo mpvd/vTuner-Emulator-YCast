@@ -105,19 +105,48 @@ def import_stations():
         return _error(err.errors)
 
 
+SEARCH_TIMEOUT = (5, 20)  # connect, read - Radio-Browser is sometimes slow
+SEARCH_ATTEMPTS = 2
+
+
+def _ask_radio_browser(params):
+    """Returns (data, None) or (None, (message, http_status)). Retries once on a hiccup."""
+    problem = None
+    for _ in range(SEARCH_ATTEMPTS):
+        try:
+            response = requests.get(RADIO_BROWSER, params=params, headers={"User-Agent": USER_AGENT},
+                                    timeout=SEARCH_TIMEOUT)
+        except requests.Timeout:
+            problem = ("Radio-Browser did not answer in time (it is sometimes slow). Please try again in a moment.", 504)
+            continue
+        except requests.ConnectionError:
+            problem = ("Cannot reach Radio-Browser - does this computer have internet access?", 502)
+            continue
+        except requests.RequestException as err:
+            logging.warning("Radio-Browser search failed: %s", err)
+            return None, ("The search failed: %s" % err.__class__.__name__, 502)
+        if response.status_code >= 500:
+            problem = ("Radio-Browser answered with an error (HTTP %d). Please try again later." % response.status_code, 502)
+            continue
+        if response.status_code != 200:
+            return None, ("Radio-Browser refused the search (HTTP %d)." % response.status_code, 502)
+        try:
+            return response.json(), None
+        except ValueError:
+            return None, ("Radio-Browser sent an answer that cannot be read.", 502)
+    logging.warning("Radio-Browser search failed (%s): %s", params.get("name"), problem[0])
+    return None, problem
+
+
 @bp.route("/api/search", methods=["GET"])
 def search():
     term = request.args.get("q", "").strip()
     if len(term) < 2:
         return _error(["Enter at least 2 characters"])
     params = {"name": term, "limit": 30, "order": "votes", "reverse": "true", "hidebroken": "true"}
-    try:
-        response = requests.get(RADIO_BROWSER, params=params, headers={"User-Agent": USER_AGENT}, timeout=10)
-        response.raise_for_status()
-        data = response.json()
-    except (requests.RequestException, ValueError) as err:
-        logging.warning("Radio-Browser search failed: %s", err)
-        return _error(["Radio-Browser is not reachable right now"], 502)
+    data, problem = _ask_radio_browser(params)
+    if problem:
+        return _error([problem[0]], problem[1])
     results = []
     for item in data[:30]:
         url = item.get("url_resolved") or item.get("url")
