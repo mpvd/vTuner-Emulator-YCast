@@ -257,19 +257,21 @@
     if (!$("search-panel").hidden) $("search-q").focus();
   });
 
+  $("search-close").addEventListener("click", () => { $("search-panel").hidden = true; });
+
   $("search-form").addEventListener("submit", async (event) => {
     event.preventDefault();
     const status = $("search-status");
     const list = $("search-results");
-    status.textContent = "Searching…";
+    status.textContent = "Searching Radio-Browser…";
     list.replaceChildren();
     try {
       const data = await api("search?q=" + encodeURIComponent($("search-q").value));
-      status.textContent = data.results.length ? data.results.length + " results (best voted first)" : "Nothing found.";
+      status.textContent = data.results.length ? data.results.length + " stations found in Radio-Browser (best voted first)" : "Nothing found in Radio-Browser.";
       data.results.forEach((r) => {
         const playBtn = el("button", { class: "icon play", title: "Listen", text: "▶" });
         playBtn.addEventListener("click", () => playResult(r.url, playBtn));
-        const addBtn = el("button", { class: "icon", text: "+ Add", title: "Add to the selected category", onclick: () => {
+        const addBtn = el("button", { class: "icon", text: "+ Add", title: "Add to your favourites, in the selected category", onclick: () => {
           if (!state.length) { alert("Create a category first."); return; }
           const cat = state[Number($("search-target").value) || 0];
           pushHistory();

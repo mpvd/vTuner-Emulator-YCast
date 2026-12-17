@@ -30,7 +30,7 @@
     <div class="toolbar">
       <button id="btn-add-cat">+ Category</button>
       <button id="btn-check-all">Receiver check (all)</button>
-      <button id="btn-search-toggle">Add from Radio-Browser</button>
+      <button id="btn-search-toggle" title="Find new stations in the online Radio-Browser directory">🌐 Add from Radio-Browser</button>
       <span class="spacer"></span>
       <button id="btn-password" title="Protect the editor with a password">🔒 Password</button>
       <a id="btn-export" href="/admin/api/export" download="stations.yml" class="button">Export</a>
@@ -39,12 +39,19 @@
     </div>
 
     <section id="search-panel" class="card" hidden>
+      <div class="panel-head">
+        <h2>🌐 Search the Radio-Browser directory</h2>
+        <button type="button" id="search-close" class="icon" title="Close">✕</button>
+      </div>
+      <p class="hint panel-hint">This searches the public online directory
+        <a href="https://www.radio-browser.info" target="_blank" rel="noopener">radio-browser.info</a> for <b>new</b> stations –
+        <b>not</b> your favourites below. Pick a result and add it to one of your categories.</p>
       <form id="search-form">
-        <input id="search-q" type="search" placeholder="Search stations, e.g. “jazz” or “bayern”" minlength="2" required>
-        <button class="primary">Search</button>
+        <input id="search-q" type="search" placeholder="Search radio-browser.info, e.g. “jazz” or “bayern”" minlength="2" required>
+        <button class="primary">Search Radio-Browser</button>
       </form>
       <div class="row">
-        <label for="search-target">Add to category</label>
+        <label for="search-target">Add the chosen station to</label>
         <select id="search-target"></select>
       </div>
       <div id="search-status" class="hint"></div>
