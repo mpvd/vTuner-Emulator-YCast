@@ -11,6 +11,7 @@
   }
 }
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }
 body { margin: 0; background: var(--bg); color: var(--text);
   font: 16px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
 header { position: sticky; top: 0; z-index: 5; display: flex; justify-content: space-between; align-items: center;
@@ -41,11 +42,13 @@ input:focus, select:focus { outline: 2px solid var(--accent); outline-offset: -1
 .spacer { flex: 1; }
 .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; margin-bottom: 12px; }
 .card.sortable-ghost, .station.sortable-ghost { background: var(--drag); opacity: .7; }
-.cat-head { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--line); }
+.cat-head { background: var(--bg); border-radius: 12px 12px 0 0; display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--line); }
 .cat-head input { flex: 1; font-weight: 600; }
 .count { color: var(--muted); font-size: .85rem; white-space: nowrap; }
 .grip { cursor: grab; color: var(--muted); font-size: 1.25rem; padding: 0 6px; user-select: none; touch-action: none; }
-.stations { list-style: none; margin: 0; padding: 4px 8px; min-height: 8px; }
+/* stations are indented below their category, with a guide line, so the hierarchy is obvious */
+.stations { list-style: none; margin: 6px 12px 0 40px; padding: 2px 0 2px 12px; min-height: 8px;
+  border-left: 3px solid var(--accent); }
 .station { display: grid; grid-template-columns: auto minmax(150px, 1fr) minmax(120px, 1.4fr) auto; gap: 6px;
   align-items: center; padding: 5px 4px; border-radius: 8px; }
 .station + .station { border-top: 1px solid var(--line); }
@@ -54,7 +57,7 @@ input:focus, select:focus { outline: 2px solid var(--accent); outline-offset: -1
 .badge.ok { background: var(--ok-bg); color: var(--ok); }
 .badge.warn { background: var(--warn-bg); color: var(--warn); }
 .badge.error { background: var(--err-bg); color: var(--err); }
-.cat-foot { padding: 6px 12px 10px; }
+.cat-foot { padding: 6px 12px 10px 55px; }
 .row { display: flex; gap: 8px; align-items: center; padding: 0 12px 8px; }
 #search-form { display: flex; gap: 8px; padding: 12px; }
 #search-form input { flex: 1; }
@@ -65,6 +68,8 @@ input:focus, select:focus { outline: 2px solid var(--accent); outline-offset: -1
 .results .meta { color: var(--muted); font-size: .8rem; }
 code { background: var(--bg); padding: 1px 5px; border-radius: 4px; }
 @media (max-width: 640px) {
+  .stations { margin-left: 14px; padding-left: 8px; }
+  .cat-foot { padding-left: 25px; }
   .station { grid-template-columns: auto 1fr; }
   .station input.url { grid-column: 2; }
   .station .tools { grid-column: 1 / -1; justify-content: flex-start; padding-left: 36px; }

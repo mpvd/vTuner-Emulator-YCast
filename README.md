@@ -90,8 +90,10 @@ Open `http://<container-ip>/admin`.
   in the browser but is marked *“works only via https”* will stay silent on the device – look for an `http://` address.
 * **Add from Radio-Browser** searches the directory (best voted first) and adds a station to the category you select.
 * **Export / Import** the list as `stations.yml`; every save keeps the previous version as `stations.yml.bak`.
-* Set `ADMIN_PASSWORD` to protect the editor (user `admin`). Without it everyone in your network can edit the list – the editor
-  tells you so.
+* **Undo** (button or Ctrl+Z) steps back through your changes; **Discard all** throws away everything you did since the last save.
+* **Password:** the editor is open to everyone in your network until you set one. Put `ADMIN_PASSWORD='your-password'` into the
+  `.env` file in the installation folder (`./vtuner-ycast/.env`) and run `docker compose up -d` there; the login user is `admin`.
+  (`install.sh` also asks for it, or use `--password`.)
 
 The favourites are an ordinary file, `stations/stations.yml`, which you can also edit by hand:
 

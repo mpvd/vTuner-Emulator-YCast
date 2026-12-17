@@ -7,6 +7,9 @@
   let sortables = [];
   let audio = null;
   let playingKey = null;
+  let history = [];        // snapshots for "Undo" (JSON strings, newest last)
+  let savedSnapshot = "[]";
+  let editing = null;      // input element currently being typed in (one undo step per field)
 
   // ---------- helpers ----------
   function el(tag, attrs, children) {
@@ -39,6 +42,40 @@
     dirty = value;
     $("dirty").hidden = !value;
     $("btn-save").disabled = !value;
+    $("btn-discard").hidden = !value;
+  }
+
+  function snapshot() { return JSON.stringify(stripChecks(state)); }
+
+  function updateUndo() { $("btn-undo").disabled = history.length === 0; }
+
+  function pushHistory() {
+    history.push(snapshot());
+    if (history.length > 200) history.shift();
+    updateUndo();
+  }
+
+  function markSaved() {
+    history = [];
+    savedSnapshot = snapshot();
+    updateUndo();
+    setDirty(false);
+  }
+
+  function undo() {
+    if (!history.length) return;
+    state = JSON.parse(history.pop());
+    setDirty(snapshot() !== savedSnapshot);
+    updateUndo();
+    render();
+  }
+
+  // one undo step per editing session of a text field
+  function trackTyping(input) {
+    input.addEventListener("input", () => {
+      if (editing !== input) { pushHistory(); editing = input; }
+    }, true);
+    input.addEventListener("blur", () => { if (editing === input) editing = null; });
   }
 
   function showErrors(errors) {
@@ -68,6 +105,7 @@
   function destroySortables() { sortables.forEach((s) => s.destroy()); sortables = []; }
 
   function render() {
+    editing = null;
     destroySortables();
     const root = $("categories");
     root.replaceChildren();
@@ -78,6 +116,7 @@
       animation: 150, handle: ".cat-grip", draggable: ".category", ghostClass: "sortable-ghost",
       onEnd: (evt) => {
         if (evt.oldIndex === evt.newIndex) return;
+        pushHistory();
         state.splice(evt.newIndex, 0, state.splice(evt.oldIndex, 1)[0]);
         setDirty(true);
         render();
@@ -91,6 +130,7 @@
           const from = Number(evt.from.dataset.ci);
           const to = Number(evt.to.dataset.ci);
           if (from === to && evt.oldIndex === evt.newIndex) return;
+          pushHistory();
           const moved = state[from].stations.splice(evt.oldIndex, 1)[0];
           state[to].stations.splice(evt.newIndex, 0, moved);
           setDirty(true);
@@ -103,6 +143,7 @@
 
   function renderCategory(cat, ci) {
     const nameInput = el("input", { type: "text", value: cat.name, "aria-label": "Category name", maxlength: "100" });
+    trackTyping(nameInput);
     nameInput.addEventListener("input", () => { cat.name = nameInput.value; setDirty(true); refreshTargets(); });
     const list = el("ul", { class: "stations" });
     list.dataset.ci = ci;
@@ -114,12 +155,13 @@
         el("span", { class: "count", text: cat.stations.length + (cat.stations.length === 1 ? " station" : " stations") }),
         el("button", { class: "icon danger", title: "Delete category", text: "🗑", onclick: () => {
           if (cat.stations.length && !confirm("Delete category “" + cat.name + "” with " + cat.stations.length + " stations?")) return;
-          state.splice(ci, 1); setDirty(true); render();
+          pushHistory(); state.splice(ci, 1); setDirty(true); render();
         } }),
       ]),
       list,
       el("div", { class: "cat-foot" }, [
         el("button", { text: "+ Station", onclick: () => {
+          pushHistory();
           cat.stations.push({ name: "", url: "http://" });
           setDirty(true); render();
           const inputs = document.querySelectorAll('.stations[data-ci="' + ci + '"] .station');
@@ -148,6 +190,8 @@
         badge.title = "Receivers cannot do https. Use “Receiver check” to see whether the http:// address works.";
       }
     }
+    trackTyping(nameInput);
+    trackTyping(urlInput);
     nameInput.addEventListener("input", () => { st.name = nameInput.value; setDirty(true); });
     urlInput.addEventListener("input", () => { st.url = urlInput.value; delete st.check; paintBadge(); setDirty(true); });
 
@@ -159,7 +203,7 @@
       checkButton.disabled = false; checkButton.textContent = "Receiver check"; paintBadge();
     } });
     const deleteButton = el("button", { class: "icon danger", title: "Delete station", text: "🗑", onclick: () => {
-      state[ci].stations.splice(si, 1); setDirty(true); render();
+      pushHistory(); state[ci].stations.splice(si, 1); setDirty(true); render();
     } });
     tools.append(badge, playButton, checkButton, deleteButton);
     paintBadge();
@@ -227,6 +271,7 @@
         const addBtn = el("button", { class: "icon", text: "+ Add", title: "Add to the selected category", onclick: () => {
           if (!state.length) { alert("Create a category first."); return; }
           const cat = state[Number($("search-target").value) || 0];
+          pushHistory();
           cat.stations.push({ name: r.name, url: r.url });
           setDirty(true); render();
           showNotice("Added “" + r.name + "” to " + cat.name + " – don't forget to Save.");
@@ -241,6 +286,7 @@
 
   // ---------- toolbar ----------
   $("btn-add-cat").addEventListener("click", () => {
+    pushHistory();
     state.push({ name: "", stations: [] });
     setDirty(true); render();
     const inputs = document.querySelectorAll(".cat-head input");
@@ -260,12 +306,30 @@
     render();
   });
 
+  $("btn-undo").addEventListener("click", undo);
+  document.addEventListener("keydown", (event) => {
+    // Ctrl/Cmd+Z outside of text fields = undo (inside a field the browser undoes the typing itself)
+    const tag = (event.target.tagName || "").toLowerCase();
+    if ((event.ctrlKey || event.metaKey) && !event.shiftKey && event.key.toLowerCase() === "z" && tag !== "input" && tag !== "select") {
+      event.preventDefault(); undo();
+    }
+  });
+
+  $("btn-discard").addEventListener("click", async () => {
+    if (!confirm("Throw away all unsaved changes and reload the saved favourites?")) return;
+    try {
+      const data = await api("stations");
+      state = data.categories; markSaved(); showErrors(null); render();
+      showNotice("Unsaved changes discarded.");
+    } catch (e) { showErrors(e.errors); }
+  });
+
   $("btn-save").addEventListener("click", async () => {
     $("btn-save").disabled = true;
     try {
       const data = await api("stations", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ categories: stripChecks(state) }) });
       state = data.categories;
-      setDirty(false); showErrors(null); render();
+      markSaved(); showErrors(null); render();
       showNotice("Saved. The receiver shows the new order right away.");
     } catch (e) {
       showErrors(e.errors); $("btn-save").disabled = false;
@@ -280,7 +344,7 @@
     if (!dirty && !confirm("Importing replaces your current favourites (a backup stays as stations.yml.bak). Continue?")) return;
     try {
       const data = await api("import", { method: "POST", headers: { "Content-Type": "text/yaml" }, body: await file.text() });
-      state = data.categories; setDirty(false); showErrors(null); render(); showNotice("Imported and saved.");
+      state = data.categories; markSaved(); showErrors(null); render(); showNotice("Imported and saved.");
     } catch (e) { showErrors(e.errors); }
   });
 
@@ -293,6 +357,7 @@
     try {
       const data = await api("stations");
       state = data.categories;
+      markSaved();
       $("version").textContent = data.version;
       $("banner-open").hidden = !data.open;
       render();
