@@ -1,0 +1,4 @@
+.env
+stations/
+*.bak
+__pycache__/

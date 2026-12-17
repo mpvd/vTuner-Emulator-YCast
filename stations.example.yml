@@ -1,0 +1,32 @@
+# Example favourites - edit them in the web editor (http://<container-ip>/admin) or here.
+# Format:  Category:
+#            Station name: stream URL
+# The order in this file is the order on your receiver.
+Jazz:
+  SomaFM Sonic Universe: http://ice1.somafm.com/sonicuniverse-192-mp3
+  The Jazz Groove: http://west-mp3-128.streamthejazzgroove.com
+  Jazz Radio Electro Swing: http://jazz-wr04.ice.infomaniak.ch/jazz-wr04-128.mp3
+World Music:
+  Gipsy Voice RU: http://radio.ransis.org:8000/gipsyvoice
+Classic:
+  Radio Swiss Classic: http://stream.srg-ssr.ch/m/rsc_de/mp3_128
+  Otto's Baroque Music Radio: http://strm112.1.fm/baroque_mobile_mp3
+Mozart:
+  Calm Radio - Mozart: http://streams.calmradio.com:7328/stream
+Soul:
+  Slow Jamz Radio: http://strm112.1.fm/slowjamz_mobile_mp3
+  Jazz Radio Stax and Motown: http://jazz-wr15.ice.infomaniak.ch/jazz-wr15-128.mp3
+  Jazz Radio Soul Food by DJ Philgood: http://jazz-wr12.ice.infomaniak.ch/jazz-wr12-128.mp3
+Electronic:
+  Truehouse: http://stream.truehouse.net:8000/house
+  SomaFM Fluid: http://ice1.somafm.com/fluid-128-mp3
+Chillout:
+  Truehouse Chill: http://stream.truehouse.net:8000/chill
+  Joint Radio: http://radio.jointil.net:9998
+  SomaFM DEF CON Radio: http://ice1.somafm.com/defcon-256-mp3
+  Radionomy Downbeat: http://streaming.radionomy.com/TempoOfTheDownbeat1
+Casual:
+  SomaFM Beat Blender: http://ice1.somafm.com/beatblender-128-mp3
+  SomaFM Groove Salad: http://ice1.somafm.com/groovesalad-256-mp3
+  SomaFM Lush: http://ice1.somafm.com/lush-128-mp3
+  Allzic Radio R&B: http://allzic10.ice.infomaniak.ch/allzic10.mp3

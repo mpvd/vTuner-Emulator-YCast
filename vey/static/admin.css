@@ -1,0 +1,95 @@
+:root {
+  --bg: #f4f5f7; --card: #ffffff; --text: #1d2330; --muted: #667085; --line: #d9dde5;
+  --accent: #2563eb; --accent-text: #ffffff; --ok: #137a3b; --warn: #a15c00; --err: #b42318;
+  --ok-bg: #e6f4ea; --warn-bg: #fff4e0; --err-bg: #fdeceb; --drag: #dbe7ff;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #12151c; --card: #1b202b; --text: #e6e9f0; --muted: #98a2b3; --line: #2d3443;
+    --accent: #5b8def; --accent-text: #0b1020; --ok: #5fd08a; --warn: #f0b24a; --err: #ff8a80;
+    --ok-bg: #12301f; --warn-bg: #36280d; --err-bg: #3a1714; --drag: #243556;
+  }
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--bg); color: var(--text);
+  font: 16px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+header { position: sticky; top: 0; z-index: 5; display: flex; justify-content: space-between; align-items: center;
+  gap: 12px; padding: 10px 16px; background: var(--card); border-bottom: 1px solid var(--line); }
+h1 { font-size: 1.2rem; margin: 0; }
+h2 { font-size: 1rem; margin: 0; }
+main, footer { max-width: 900px; margin: 0 auto; padding: 0 16px; }
+footer { padding-top: 24px; padding-bottom: 32px; color: var(--muted); font-size: .85rem; }
+.hint { color: var(--muted); font-size: .9rem; margin: 12px 0; }
+.actions { display: flex; align-items: center; gap: 12px; }
+.dirty { color: var(--warn); font-weight: 600; font-size: .9rem; }
+.banner { max-width: 900px; margin: 12px auto 0; padding: 10px 14px; border-radius: 8px;
+  background: var(--warn-bg); color: var(--warn); border: 1px solid var(--line); }
+.banner.error { background: var(--err-bg); color: var(--err); }
+.banner.ok { background: var(--ok-bg); color: var(--ok); }
+.banner ul { margin: 4px 0 0; padding-left: 20px; }
+button, .button { font: inherit; padding: 7px 12px; border-radius: 8px; border: 1px solid var(--line);
+  background: var(--card); color: var(--text); cursor: pointer; text-decoration: none; display: inline-block; }
+button:hover, .button:hover { border-color: var(--accent); }
+button.primary { background: var(--accent); color: var(--accent-text); border-color: var(--accent); font-weight: 600; }
+button:disabled { opacity: .5; cursor: default; }
+button.icon { padding: 4px 9px; }
+button.danger:hover { border-color: var(--err); color: var(--err); }
+input, select { font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--line);
+  border-radius: 6px; padding: 6px 8px; min-width: 0; }
+input:focus, select:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+.toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 12px; }
+.spacer { flex: 1; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; margin-bottom: 12px; }
+.card.sortable-ghost, .station.sortable-ghost { background: var(--drag); opacity: .7; }
+.cat-head { background: var(--bg); border-radius: 12px 12px 0 0; display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--line); }
+.cat-head input { flex: 1; font-weight: 600; }
+.count { color: var(--muted); font-size: .85rem; white-space: nowrap; }
+.grip { cursor: grab; color: var(--muted); font-size: 1.25rem; padding: 0 6px; user-select: none; touch-action: none; }
+/* stations are indented below their category, with a guide line, so the hierarchy is obvious */
+.stations { list-style: none; margin: 6px 12px 0 40px; padding: 2px 0 2px 12px; min-height: 8px;
+  border-left: 3px solid var(--accent); }
+.station { display: grid; grid-template-columns: auto minmax(150px, 1fr) minmax(120px, 1.4fr) auto; gap: 6px;
+  align-items: center; padding: 5px 4px; border-radius: 8px; }
+.station + .station { border-top: 1px solid var(--line); }
+.station .tools { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; justify-content: flex-end; }
+.badge { font-size: .78rem; padding: 2px 7px; border-radius: 999px; white-space: nowrap; }
+.badge.ok { background: var(--ok-bg); color: var(--ok); }
+.badge.warn { background: var(--warn-bg); color: var(--warn); }
+.badge.error { background: var(--err-bg); color: var(--err); }
+.cat-foot { padding: 6px 12px 10px 55px; }
+.row { display: flex; gap: 8px; align-items: center; padding: 0 12px 8px; }
+#search-form { display: flex; gap: 8px; padding: 12px; }
+#search-form input { flex: 1; }
+#search-status { padding: 0 12px; }
+.results { list-style: none; margin: 0; padding: 0 12px 12px; }
+.results li { display: flex; gap: 8px; align-items: center; padding: 6px 0; border-top: 1px solid var(--line); }
+.results .name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.results .meta { color: var(--muted); font-size: .8rem; }
+code { background: var(--bg); padding: 1px 5px; border-radius: 4px; }
+@media (max-width: 640px) {
+  .stations { margin-left: 14px; padding-left: 8px; }
+  .cat-foot { padding-left: 25px; }
+  .station .badge { grid-column: 2; }
+  .station { grid-template-columns: auto 1fr; }
+  .station input.url { grid-column: 2; }
+  .station .tools { grid-column: 1 / -1; justify-content: flex-start; padding-left: 36px; }
+}
+
+/* password dialog */
+dialog { border: 1px solid var(--line); border-radius: 12px; background: var(--card); color: var(--text);
+  padding: 16px 18px; width: min(420px, calc(100% - 32px)); }
+dialog::backdrop { background: rgba(0, 0, 0, .45); }
+dialog label { display: block; margin-top: 10px; font-size: .9rem; }
+dialog input { width: 100%; margin-top: 4px; }
+.dialog-actions { display: flex; gap: 8px; align-items: center; margin-top: 16px; }
+.banner button { margin-left: 8px; }
+
+/* Radio-Browser search panel: clearly the online directory, not the favourites */
+#search-panel { border: 2px solid var(--accent); }
+.panel-head { display: flex; justify-content: space-between; align-items: center; padding: 10px 12px 0; }
+.panel-hint { padding: 0 12px; margin: 6px 0 0; }
+
+.station .badge { grid-column: 2 / 4; justify-self: start; margin: 0 0 4px 2px; }
+.badge.neutral { background: var(--bg); color: var(--muted); }
+.badge.stale { opacity: .6; }
