@@ -4,7 +4,7 @@ import os
 
 from ycast import server
 
-from vey import __version__, auth
+from vey import __version__, auth, compat
 from vey.admin import bp as admin_bp
 
 logging.basicConfig(format="%(asctime)s %(levelname)s: %(message)s", datefmt="%Y-%m-%d %H:%M:%S",
@@ -17,6 +17,7 @@ def main():
     config = os.environ.get("CONFIG", "/data/stations.yml")
     port = int(os.environ.get("PORT", "80"))
     server.app.config["MAX_CONTENT_LENGTH"] = 256 * 1024
+    compat.apply()
     server.app.register_blueprint(admin_bp)
     server.check_my_stations_feature(config)
     logging.info("vTuner-Emulator-YCast %s, favourites: %s", __version__, config)

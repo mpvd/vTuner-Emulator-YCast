@@ -46,6 +46,7 @@ FIXTURE = [
         {"name": "Zett", "url": "http://stream.example.com/zett"},
     ]},
     {"name": "Klänge", "stations": [{"name": "Stille", "url": "http://stream.example.com/stille"}]},
+    {"name": "Hits '80 (Best+Of)=Fun, @home!", "stations": [{"name": "Disco Fever", "url": "http://stream.example.com/disco"}]},
     {"name": "Empty", "stations": []},
 ]
 
@@ -212,7 +213,7 @@ class Suite:
     def test_main_menu_hosts_and_paths(self):
         for host in HOSTS:
             status, _headers, _body = self.c.request("GET", "/", {"Host": host}, auth=False)
-            assert status in (200, 301, 302, 307, 308), "%s/ -> %s" % (host, status)  # redirect to /ycast/ is upstream behaviour
+            assert status in (200, 301, 302, 307, 308), "%s/ -> %s" % (host, status)  # old and new redirect "/" to /ycast/
             for path in (LOGIN_PATH, "/ycast/"):
                 status, content = self.c.vtuner(host, path)
                 assert status == 200, "%s%s -> %s" % (host, path, status)
@@ -234,6 +235,9 @@ class Suite:
             assert [i.findtext("Title") for i in menu] == [c["name"] for c in categories], \
                 "category order on receiver differs"
             for item, cat in zip(menu, categories):
+                # same link as the old Flask 1.1 / Werkzeug 1.0 stack of image 1.2 produced
+                legacy = "http://%s/ycast/my_stations/%s?vtuner=true" % (host, urllib.parse.quote(cat["name"], safe="/:"))
+                assert item.findtext("UrlDir") == legacy, "%s != %s" % (item.findtext("UrlDir"), legacy)
                 stations = follow(self.c, host, item.findtext("UrlDir"))
                 got = [(s.findtext("StationName"), s.findtext("StationUrl"))
                        for s in stations if s.findtext("ItemType") == "Station"]
@@ -432,7 +436,7 @@ def main():
     suite.initial = data["categories"]
     if args.seeded:
         names = [c["name"] for c in suite.initial]
-        if names != ["Jazz", "Rock & Pop", "Klassik", "Paging"]:
+        if names != ["Jazz", "Rock & Pop", "Klassik", "Paging", "Hits '80 (Best+Of)=Fun, @home!"]:
             print("FAIL  existing favourites were replaced: %s" % names)
             sys.exit(1)
         print("PASS  existing favourites kept")

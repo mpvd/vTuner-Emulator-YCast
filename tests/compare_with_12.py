@@ -43,7 +43,12 @@ def fetch(base, host, path):
             with OPENER.open(req, timeout=90) as resp:
                 return resp.status, resp.headers.get("Content-Type"), resp.read()
         except urllib.error.HTTPError as err:
-            return err.code, err.headers.get("Content-Type"), err.read()
+            body = err.read()
+            if 300 <= err.code < 400:
+                # the text of a redirect page is Werkzeug boilerplate that differs between versions and that
+                # no receiver reads - what counts is status and target
+                body = ("REDIRECT to %s" % err.headers.get("Location")).encode()
+            return err.code, err.headers.get("Content-Type"), body
         except (urllib.error.URLError, OSError, http.client.HTTPException) as err:
             last = err
             time.sleep(2 * (attempt + 1))

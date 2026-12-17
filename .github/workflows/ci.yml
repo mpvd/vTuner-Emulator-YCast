@@ -62,6 +62,7 @@ jobs:
 
       - name: Compare answers
         run: |
+          set -o pipefail   # without it the exit code of tee would hide a failed comparison
           rc=0
           python3 tests/compare_with_12.py --old http://127.0.0.1:8082 --new http://127.0.0.1:8083 | tee compare.log || rc=$?
           if [ "$rc" -ne 0 ]; then
